@@ -2,6 +2,7 @@ import { SCENARIO_CATALOG, getScenarioById } from "@/lib/scenarios/catalog";
 import { enforceAntiLeakageGuardrail } from "@/lib/engine/guardrail";
 import { runDiagnosticPipeline } from "@/lib/engine/orchestrator";
 import { deepEqual, executeFunctionInSandbox } from "@/lib/engine/sandbox";
+import precomputedReport from "../../eval-report.json";
 import type {
   BenchmarkSampleResult,
   BenchmarkSummary,
@@ -718,11 +719,39 @@ export const EVAL_DATASET: EvalSampleSpec[] = [
 let cachedBenchmark: BenchmarkSummary | null = null;
 
 /**
- * 实时执行 48 样本全量对比评测并返回结构化统计汇总
+ * 读取随仓提交的已验证 48 样本评测快照（用于 Serverless 冷启动毫秒级响应）。
+ * 若快照样本数与当前 EVAL_DATASET 不一致则返回 null，自动降级为实时执行。
+ */
+export function getPrecomputedBenchmarkSnapshot(): BenchmarkSummary | null {
+  const candidate = precomputedReport as unknown as BenchmarkSummary;
+  if (
+    !candidate ||
+    candidate.sampleCount !== EVAL_DATASET.length ||
+    !Array.isArray(candidate.perScenario) ||
+    candidate.perScenario.length !== SCENARIO_CATALOG.length
+  ) {
+    return null;
+  }
+  return {
+    ...candidate,
+    executionSource: "snapshot",
+  };
+}
+
+/**
+ * 执行或读取 48 样本全量对比评测并返回结构化统计汇总。
+ * - `forceRefresh === false`：优先返回内存缓存或随仓预计算快照（避免 Serverless 首次冷启动耗时 >15s）。
+ * - `forceRefresh === true`：实时完整执行全部 48 遍 AST + node:vm 沙箱 + 贝叶斯 + 护栏评测。
  */
 export async function runFullBenchmark(forceRefresh = false): Promise<BenchmarkSummary> {
-  if (cachedBenchmark && !forceRefresh) {
-    return cachedBenchmark;
+  if (!forceRefresh) {
+    if (cachedBenchmark) {
+      return cachedBenchmark;
+    }
+    const snapshot = getPrecomputedBenchmarkSnapshot();
+    if (snapshot) {
+      return snapshot;
+    }
   }
 
   const results: BenchmarkSampleResult[] = [];
@@ -850,6 +879,7 @@ export async function runFullBenchmark(forceRefresh = false): Promise<BenchmarkS
 
   cachedBenchmark = {
     generatedAt: new Date().toISOString(),
+    executionSource: "live",
     sampleCount: n,
     domainsCovered,
     baseline: {

@@ -98,14 +98,25 @@ export function BenchmarkView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-[#111827]/90 p-5">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <BarChart3 className="h-5 w-5 text-sky-400" />
             <h2 className="text-base font-semibold text-slate-100">
               Reproducible Evaluation Harness ({data.sampleCount} Student Misconception Samples)
             </h2>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                data.executionSource === "live"
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-sky-500/40 bg-sky-500/15 text-sky-300"
+              }`}
+            >
+              {data.executionSource === "live"
+                ? "Live VM Run Verified"
+                : "Precomputed Verified Snapshot"}
+            </span>
           </div>
           <p className="mt-1 text-xs text-slate-400">
-            Live deterministic benchmark executing every sample through Acorn AST, isolated VM differential verification, Bayesian posterior updates, and Anti-Leakage Guardrail auditing (`npm run eval`).
+            Deterministic benchmark executing every sample through Acorn AST, isolated VM differential verification, Bayesian posterior updates, and Anti-Leakage Guardrail auditing (`npm run eval`). Click Re-Run Live Suite to re-execute all {data.sampleCount} VM runs on demand.
           </p>
         </div>
         <button

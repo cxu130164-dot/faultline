@@ -37,7 +37,7 @@ FaultLine coordinates four distinct agents with closed-loop verification handoff
 
 ## 4. What Was Built During the Hackathon
 
-100% of FaultLine — including the `acorn` AST analyzer, isolated `node:vm` differential sandbox, Bayesian Misconception Graph engine, Anti-Leakage Guardrail, 4-agent orchestrator, multi-turn Socratic follow-up dialogue, allowlisted classroom share links, step-by-step counterexample trace stepper, Markdown/JSON report export, 8 cross-disciplinary scenarios, Custom Code Lab, interactive React Flow UI, 21-test Vitest suite, and 48-sample benchmark harness — was created from scratch during the ForgeHacks December 2026 window (December 25–27, 2026).
+100% of FaultLine — including the `acorn` AST analyzer, isolated `node:vm` differential sandbox, Bayesian Misconception Graph engine, Anti-Leakage Guardrail, 4-agent orchestrator, multi-turn Socratic follow-up dialogue, allowlisted classroom share links, step-by-step counterexample trace stepper, Markdown/JSON report export, 8 cross-disciplinary scenarios, Custom Code Lab, interactive React Flow UI, 22-test Vitest suite, and 48-sample benchmark harness — was created from scratch during the ForgeHacks December 2026 window (December 25–27, 2026).
 
 ---
 

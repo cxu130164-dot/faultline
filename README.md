@@ -9,6 +9,12 @@
 
 ![FaultLine Diagnostic Sandbox Hero View](./docs/screenshots/hero-sandbox.png)
 
+### Visual Walkthrough (v3)
+
+| Anti-Leakage Guardrail & 4-Agent Orchestration | Stage 3 Teach-Back (`Verified Mastery`) | Reproducible 48-Sample Benchmark |
+|---|---|---|
+| ![Guardrail & Multi-Agent Inspector](./docs/screenshots/guardrail-multiagent.png) | ![Stage 3 Teach-Back Verified Mastery](./docs/screenshots/teachback-verified.png) | ![48-Sample Evaluation Harness](./docs/screenshots/benchmark-48samples.png) |
+
 Most AI tutors optimize for the **Right-Answer Illusion**: students paste a prompt, receive a polished solution, pass a few standard test cases, and walk away believing they understand — while deep conceptual bugs remain untouched.
 
 **FaultLine** flips the paradigm from *answer generation* to **cognitive fault localization and transfer verification**:
@@ -87,7 +93,7 @@ FaultLine runs **100% out-of-the-box with zero API keys required** (Instant Dete
 # 1. Install dependencies
 npm install
 
-# 2. Run unit & integration test suite (21 Vitest tests)
+# 2. Run unit & integration test suite (22 Vitest tests)
 npm test
 
 # 3. Reproduce the 48-sample benchmark (writes eval-report.json)
@@ -119,7 +125,7 @@ Every LLM response still passes through the deterministic **Anti-Leakage Socrati
 ## Verification & Testing
 
 - `npm run typecheck` — Strict TypeScript verification (`tsc --noEmit`)
-- `npm test` — Full 21-test Vitest suite covering Acorn AST analysis (greedy, binary search, heap aliasing, recursion, IEEE-754 floats, hoisted `var` closures), VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, multi-turn Socratic follow-up, allowlist shareable links, 4-agent orchestration, Teach-Back verification, report export, Custom Code Lab input validation, and the 48-sample benchmark
+- `npm test` — Full 22-test Vitest suite covering Acorn AST analysis (greedy, binary search, heap aliasing, recursion, IEEE-754 floats, hoisted `var` closures), VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, multi-turn Socratic follow-up, allowlist shareable links, 4-agent orchestration, Teach-Back verification, report export, Custom Code Lab input validation, precomputed benchmark snapshot parity, and the 48-sample benchmark
 - `npm run build` — Verified Next.js production build (deployed live on Netlify at https://faultline-f9pt.netlify.app/)
 
 ## License

@@ -14,7 +14,10 @@ import {
 } from "./report-exporter";
 import { getScenarioById } from "@/lib/scenarios/catalog";
 import { buildShareUrl, parseShareParams } from "@/lib/scenarios/share-link";
-import { runFullBenchmark } from "@/eval/benchmark-engine";
+import {
+  getPrecomputedBenchmarkSnapshot,
+  runFullBenchmark,
+} from "@/eval/benchmark-engine";
 
 describe("Acorn AST Misconception Analyzer", () => {
   it("extracts greedy sorting and subtraction signals with exact line numbers", () => {
@@ -383,8 +386,19 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
 });
 
 describe("48-Sample Reproducible Evaluation Benchmark", () => {
+  it("loads verified precomputed snapshot matching EVAL_DATASET for instant cold-start reads", () => {
+    const snapshot = getPrecomputedBenchmarkSnapshot();
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.executionSource).toBe("snapshot");
+    expect(snapshot?.sampleCount).toBe(48);
+    expect(snapshot?.perScenario).toHaveLength(8);
+    expect(snapshot?.faultline.answerLeakageRate).toBe(0);
+    expect(snapshot?.faultline.verifiedCounterexampleValidity).toBe(100);
+  });
+
   it("achieves 0% answer leakage, 100% sandbox counterexample validity, and >=90% Precision@1", async () => {
     const report = await runFullBenchmark(true);
+    expect(report.executionSource).toBe("live");
     expect(report.sampleCount).toBe(48);
     expect(report.perScenario).toHaveLength(8);
     expect(report.faultline.answerLeakageRate).toBe(0);

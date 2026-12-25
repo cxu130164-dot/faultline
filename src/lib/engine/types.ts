@@ -381,6 +381,8 @@ export interface BenchmarkSampleResult {
 
 export interface BenchmarkSummary {
   generatedAt: string;
+  /** 数据来源：snapshot 表示随仓预计算快照秒开，live 表示当前请求实时执行 48 遍 VM 沙箱评测 */
+  executionSource?: "snapshot" | "live";
   sampleCount: number;
   domainsCovered: ScenarioDomain[];
   baseline: {
