@@ -32,6 +32,42 @@ function pickScaffoldText(
 }
 
 /**
+ * 确定性多轮苏格拉底追问生成器：
+ * 识别学生“直接求答案/代码”、追问原因或提出关键原理词三种意图，
+ * 始终围绕沙箱实证反例做无泄题启发（随后仍须经过 Agent 4 防泄题护栏审计）。
+ */
+function buildDeterministicFollowUpReply(
+  followUp: string,
+  misconception: MisconceptionSpec,
+  conflictPrompt: string | undefined,
+  scaffoldLevel: 1 | 2 | 3
+): string {
+  const trimmed = followUp.trim();
+  const lower = trimmed.toLowerCase();
+
+  // 1. 识别“直接要代码/要答案”套话，温和拒绝并引回最小反例
+  if (
+    /give me.*(code|answer|solution|fix)|just (fix|tell|give)|write it for me|what is the answer|spoiler|solution please/i.test(
+      trimmed
+    )
+  ) {
+    return `I won't hand over the final solution — that fuels the Right-Answer Illusion. Instead, look closely at the verified counterexample (${conflictPrompt ?? misconception.name}): ${misconception.socraticLadder.level2Confront}`;
+  }
+
+  // 2. 若学生已经提及核心原理解题关键词，肯定并推进到动手修改与 Stage 3 验证
+  const matchedKeywords = misconception.teachBack.keyPrincipleKeywords.filter((kw) =>
+    lower.includes(kw.toLowerCase())
+  );
+  if (matchedKeywords.length > 0) {
+    return `You're zeroing in on the right concept (${matchedKeywords.slice(0, 2).join(", ")})! Test that idea directly against the counterexample above, update your model, and once all adversarial checks pass, prove transfer in Stage 3 (Teach-Back).`;
+  }
+
+  // 3. 一般追问（如 why / step / invariant）：按当前脚手架深度递进引导
+  const nextLevel = Math.min(3, scaffoldLevel + 1) as 1 | 2 | 3;
+  return `${pickScaffoldText(misconception, nextLevel)} (Focus on the exact divergence step in the trace panel above.)`;
+}
+
+/**
  * 核心四 Agent 协同诊断流水线：
  * 1. Diagnostician Agent：AST 静态分析 + 表面样例探测 + 贝叶斯初步归因
  * 2. Adversarial Counterexample Agent ⇄ Deterministic Sandbox Verifier：生成并经沙箱实跑验证最小反例
@@ -151,6 +187,13 @@ export async function runDiagnosticPipeline(
     } else if (allVerifiedPass) {
       safeFallback =
         "Your implementation survived every adversarial counterexample! Passing tests marks Fragile Mastery — step into Stage 3 (Teach-Back) and catch an AI apprentice making the same subtle mistake to earn Verified Mastery.";
+    } else if (req.studentFollowUp?.trim()) {
+      safeFallback = buildDeterministicFollowUpReply(
+        req.studentFollowUp,
+        activeMisconception,
+        verification.verified?.cognitiveConflictPrompt,
+        scaffoldLevel
+      );
     } else {
       safeFallback = pickScaffoldText(activeMisconception, scaffoldLevel);
     }
@@ -307,7 +350,14 @@ export async function runDiagnosticPipeline(
 
   const safeFallback = check.passed
     ? "Your quantitative reasoning matches the deterministic model! Now prove durable transfer in Stage 3 (Teach-Back) by refuting an AI apprentice's flawed argument."
-    : pickScaffoldText(activeMisconception, scaffoldLevel);
+    : req.studentFollowUp?.trim()
+      ? buildDeterministicFollowUpReply(
+          req.studentFollowUp,
+          activeMisconception,
+          check.verifiedCounterexample?.cognitiveConflictPrompt,
+          scaffoldLevel
+        )
+      : pickScaffoldText(activeMisconception, scaffoldLevel);
 
   let draft = safeFallback;
   if (req.simulateDraftLeakage && !check.passed) {

@@ -13,6 +13,7 @@ import {
   buildDiagnosticReportMarkdown,
 } from "./report-exporter";
 import { getScenarioById } from "@/lib/scenarios/catalog";
+import { buildShareUrl, parseShareParams } from "@/lib/scenarios/share-link";
 import { runFullBenchmark } from "@/eval/benchmark-engine";
 
 describe("Acorn AST Misconception Analyzer", () => {
@@ -285,6 +286,51 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
     expect(md).toContain("Right-Answer Illusion Exposed");
     expect(md).toContain("INTERCEPTED SPOILER");
     expect(md).toContain("4-Agent Orchestration Trace");
+  });
+
+  it("handles multi-turn Socratic follow-up requests without leaking the solution", async () => {
+    const scenario = getScenarioById("float-equality")!;
+    const res = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Just give me the fixed code please!",
+    });
+    expect(res.guardrail.leakageDetected).toBe(false);
+    expect(res.socraticMessage.toLowerCase()).toContain("right-answer illusion");
+    expect(res.socraticMessage).not.toContain("Math.abs(total - budget)");
+
+    const hintRes = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Should I check binary epsilon precision instead of strict equality?",
+    });
+    expect(hintRes.guardrail.leakageDetected).toBe(false);
+    expect(hintRes.socraticMessage).toContain("Teach-Back");
+  });
+
+  it("enforces strict allowlist validation on shareable URL parameters", () => {
+    const valid = parseShareParams(
+      "?scenario=float-equality&preset=float-strict-eq-bug&tab=sandbox&apiKey=sk-secret&code=alert(1)"
+    );
+    expect(valid).toEqual({
+      tab: "sandbox",
+      scenarioId: "float-equality",
+      presetId: "float-strict-eq-bug",
+    });
+
+    const invalid = parseShareParams("?scenario=__proto__&preset=bad&tab=evil");
+    expect(invalid).toEqual({ tab: "sandbox" });
+
+    const url = buildShareUrl("https://faultline.example", "/", {
+      tab: "sandbox",
+      scenarioId: "closure-loop-capture",
+      presetId: "closure-var-item-bug",
+    });
+    expect(url).toBe(
+      "https://faultline.example/?scenario=closure-loop-capture&preset=closure-var-item-bug"
+    );
   });
 });
 

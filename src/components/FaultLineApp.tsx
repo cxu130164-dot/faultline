@@ -10,6 +10,7 @@ import {
   Download,
   FlaskConical,
   KeyRound,
+  Link2,
   Play,
   ShieldAlert,
   Sparkles,
@@ -17,6 +18,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { SCENARIO_CATALOG } from "@/lib/scenarios/catalog";
+import {
+  buildShareUrl,
+  parseShareParams,
+  type FaultLineTab,
+} from "@/lib/scenarios/share-link";
 import {
   buildDiagnosticReportJson,
   buildDiagnosticReportMarkdown,
@@ -30,10 +36,13 @@ import { BayesianGraphCanvas } from "./BayesianGraphCanvas";
 import { BenchmarkView } from "./BenchmarkView";
 import { CounterexampleVisualizer } from "./CounterexampleVisualizer";
 import { CustomLabView } from "./CustomLabView";
-import { MultiAgentInspector } from "./MultiAgentInspector";
+import {
+  MultiAgentInspector,
+  type SocraticDialogueTurn,
+} from "./MultiAgentInspector";
 import { TeachBackPanel } from "./TeachBackPanel";
 
-type ActiveTab = "sandbox" | "custom" | "benchmark";
+type ActiveTab = FaultLineTab;
 
 const DOMAIN_BADGE: Record<ScenarioSpec["domain"], string> = {
   algorithms: "bg-sky-500/15 text-sky-300 border-sky-500/30",
@@ -72,12 +81,15 @@ export function FaultLineApp() {
     model: "gpt-4o-mini",
   });
 
-  // 诊断结果与已通过 Teach-Back 验证的误区集合
+  // 诊断结果、多轮追问对话与已通过 Teach-Back 验证的误区集合
   const [loading, setLoading] = useState(false);
+  const [askingFollowUp, setAskingFollowUp] = useState(false);
   const [diagnosis, setDiagnosis] = useState<DiagnoseResponse | null>(null);
+  const [dialogueTurns, setDialogueTurns] = useState<SocraticDialogueTurn[]>([]);
   const [verifiedMisconceptions, setVerifiedMisconceptions] = useState<
     Record<string, string[]>
   >({});
+  const [shareCopied, setShareCopied] = useState(false);
 
   const runDiagnosis = useCallback(
     async (overrides?: {
@@ -88,9 +100,12 @@ export function FaultLineApp() {
       assumptionOverride?: string;
       scaffoldOverride?: 1 | 2 | 3;
       simulateLeakOverride?: boolean;
+      followUpOverride?: string;
     }) => {
       const targetScenario = overrides?.scenarioObj ?? scenario;
-      setLoading(true);
+      const isFollowUp = Boolean(overrides?.followUpOverride?.trim());
+      if (isFollowUp) setAskingFollowUp(true);
+      else setLoading(true);
       try {
         const cleanLlm = llmConfig.apiKey?.trim() ? llmConfig : undefined;
         const resp = await fetch("/api/diagnose", {
@@ -112,14 +127,28 @@ export function FaultLineApp() {
                 : undefined,
             studentAssumption: overrides?.assumptionOverride ?? studentAssumption,
             scaffoldLevel: overrides?.scaffoldOverride ?? scaffoldLevel,
+            studentFollowUp: overrides?.followUpOverride,
             simulateDraftLeakage: overrides?.simulateLeakOverride ?? simulateLeak,
             llmConfig: cleanLlm,
           }),
         });
         const data = (await resp.json()) as DiagnoseResponse;
         setDiagnosis(data);
+        if (isFollowUp && overrides?.followUpOverride) {
+          setDialogueTurns((prev) => [
+            ...prev,
+            {
+              id: `${Date.now()}-${prev.length}`,
+              learnerQuestion: overrides.followUpOverride!,
+              coachReply: data.socraticMessage,
+              guardrailIntercepted: data.guardrail.leakageDetected,
+              scaffoldLevel: data.guardrail.scaffoldLevel,
+            },
+          ]);
+        }
       } finally {
-        setLoading(false);
+        if (isFollowUp) setAskingFollowUp(false);
+        else setLoading(false);
       }
     },
     [
@@ -134,13 +163,16 @@ export function FaultLineApp() {
     ]
   );
 
-  // 切换场景时重置输入并自动触发一次即时诊断，评委打开页面 1 秒内就能看到全套可视化！
-  function handleSelectScenario(next: ScenarioSpec) {
+  // 切换场景时严格重置输入、脚手架层级、剧透测试开关与追问对话（遵守跨场景状态隔离）
+  function handleSelectScenario(next: ScenarioSpec, presetId?: string) {
     setScenarioId(next.id);
     setScaffoldLevel(1);
     setSimulateLeak(false);
+    setDialogueTurns([]);
     if (next.mode === "code") {
-      const preset = next.codePresets?.[0];
+      const preset =
+        (presetId ? next.codePresets?.find((p) => p.id === presetId) : undefined) ??
+        next.codePresets?.[0];
       const nextCode = preset?.code ?? "";
       const nextAssumption = preset?.studentAssumption ?? "";
       setCode(nextCode);
@@ -154,9 +186,13 @@ export function FaultLineApp() {
       });
     } else {
       const rSpec = next.reasoningSpec!;
-      const nextVal = rSpec.intuitiveWrongDefault;
-      const nextHyp = rSpec.hypothesisChoices[0]?.id ?? "";
-      const nextAssump = rSpec.reasoningPresets[0]?.explanation ?? "";
+      const preset =
+        (presetId
+          ? rSpec.reasoningPresets.find((p) => p.id === presetId)
+          : undefined) ?? rSpec.reasoningPresets[0];
+      const nextVal = preset?.value ?? rSpec.intuitiveWrongDefault;
+      const nextHyp = preset?.hypothesisId ?? rSpec.hypothesisChoices[0]?.id ?? "";
+      const nextAssump = preset?.explanation ?? "";
       setReasoningValue(nextVal);
       setHypothesisId(nextHyp);
       setStudentAssumption(nextAssump);
@@ -171,15 +207,15 @@ export function FaultLineApp() {
     }
   }
 
-  // 初次挂载自动运行默认场景诊断
+  // 初次挂载解析白名单分享链接参数并自动运行初始诊断
   useEffect(() => {
-    void runDiagnosis({
-      scenarioObj: SCENARIO_CATALOG[0],
-      codeOverride: SCENARIO_CATALOG[0].codePresets?.[0]?.code ?? "",
-      assumptionOverride: SCENARIO_CATALOG[0].codePresets?.[0]?.studentAssumption ?? "",
-      scaffoldOverride: 1,
-      simulateLeakOverride: false,
-    });
+    const parsed = parseShareParams(window.location.search);
+    setActiveTab(parsed.tab);
+    const initialScenario =
+      (parsed.scenarioId
+        ? SCENARIO_CATALOG.find((s) => s.id === parsed.scenarioId)
+        : undefined) ?? SCENARIO_CATALOG[0];
+    handleSelectScenario(initialScenario, parsed.presetId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -256,6 +292,28 @@ export function FaultLineApp() {
     window.setTimeout(() => setExportNotice(null), 2600);
   }
 
+  function handleCopyShareLink() {
+    const activePresetId =
+      scenario.mode === "code"
+        ? scenario.codePresets?.find((p) => p.code === code)?.id
+        : scenario.reasoningSpec?.reasoningPresets.find(
+            (p) => Math.abs(p.value - reasoningValue) < 0.2
+          )?.id;
+    const shareUrl = buildShareUrl(
+      window.location.origin,
+      window.location.pathname,
+      {
+        tab: activeTab,
+        scenarioId: scenario.id,
+        presetId: activePresetId,
+      }
+    );
+    void navigator.clipboard?.writeText(shareUrl).catch(() => {});
+    window.history.replaceState(null, "", shareUrl);
+    setShareCopied(true);
+    window.setTimeout(() => setShareCopied(false), 2400);
+  }
+
   return (
     <div className="min-h-screen pb-14">
       {/* 顶部科研工作台导航栏 */}
@@ -306,19 +364,30 @@ export function FaultLineApp() {
             })}
           </nav>
 
-          {/* 引擎状态与可选 BYOK LLM 设置按钮 */}
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-700/90 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-400/60"
-          >
-            <KeyRound className="h-3.5 w-3.5 text-sky-400" />
-            <span>
-              {llmConfig.apiKey?.trim()
-                ? `Live LLM (${llmConfig.model})`
-                : "Instant Deterministic Mode"}
-            </span>
-          </button>
+          {/* 分享链接 + 引擎状态与可选 BYOK LLM 设置按钮 */}
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/90 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-400/60"
+              title="Copy shareable scenario link for classroom use"
+            >
+              <Link2 className="h-3.5 w-3.5 text-amber-300" />
+              <span>{shareCopied ? "Link Copied" : "Share"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-700/90 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-400/60"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-sky-400" />
+              <span>
+                {llmConfig.apiKey?.trim()
+                  ? `Live LLM (${llmConfig.model})`
+                  : "Instant Deterministic Mode"}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -672,6 +741,11 @@ export function FaultLineApp() {
                       agentTrace={diagnosis.agentTrace}
                       scaffoldLevel={scaffoldLevel}
                       totalDurationMs={diagnosis.totalDurationMs}
+                      dialogueTurns={dialogueTurns}
+                      askingFollowUp={askingFollowUp}
+                      onAskFollowUp={(q) => {
+                        void runDiagnosis({ followUpOverride: q });
+                      }}
                       onChangeScaffold={(lvl) => {
                         setScaffoldLevel(lvl);
                         void runDiagnosis({ scaffoldOverride: lvl });

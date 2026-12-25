@@ -6,11 +6,21 @@ import {
   ChevronDown,
   ChevronUp,
   Cpu,
+  MessageSquare,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import type { AgentTraceStep, GuardrailCheckResult } from "@/lib/engine/types";
+
+export interface SocraticDialogueTurn {
+  id: string;
+  learnerQuestion: string;
+  coachReply: string;
+  guardrailIntercepted: boolean;
+  scaffoldLevel: 1 | 2 | 3;
+}
 
 interface Props {
   socraticMessage: string;
@@ -19,6 +29,9 @@ interface Props {
   scaffoldLevel: 1 | 2 | 3;
   onChangeScaffold: (level: 1 | 2 | 3) => void;
   totalDurationMs: number;
+  dialogueTurns: SocraticDialogueTurn[];
+  askingFollowUp: boolean;
+  onAskFollowUp: (question: string) => void;
 }
 
 const STATUS_BADGE: Record<AgentTraceStep["status"], string> = {
@@ -35,8 +48,25 @@ export function MultiAgentInspector({
   scaffoldLevel,
   onChangeScaffold,
   totalDurationMs,
+  dialogueTurns,
+  askingFollowUp,
+  onAskFollowUp,
 }: Props) {
   const [traceExpanded, setTraceExpanded] = useState(true);
+  const [followUpInput, setFollowUpInput] = useState("");
+
+  const quickQuestions = [
+    "Why does my model fail here?",
+    "Just give me the fixed code!",
+    "What invariant should I check?",
+  ];
+
+  function submitFollowUp(q?: string) {
+    const text = (q ?? followUpInput).trim();
+    if (!text || askingFollowUp) return;
+    onAskFollowUp(text);
+    setFollowUpInput("");
+  }
 
   return (
     <div className="space-y-3">
@@ -101,6 +131,79 @@ export function MultiAgentInspector({
             Guardrail audit passed (leakage score {guardrail.leakageScore} &lt; 0.34 threshold) — zero answer leakage.
           </div>
         )}
+
+        {/* 多轮苏格拉底追问交互区（全程受防泄题护栏保护） */}
+        <div className="mt-3.5 border-t border-slate-800/80 pt-3">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <MessageSquare className="h-3.5 w-3.5 text-sky-400" />
+            Ask Socratic Coach (Guardrailed Follow-Up)
+          </div>
+
+          {dialogueTurns.length > 0 && (
+            <div className="mt-2 max-h-44 space-y-2 overflow-y-auto pr-1">
+              {dialogueTurns.map((turn) => (
+                <div
+                  key={turn.id}
+                  className="space-y-1.5 rounded-xl border border-slate-800 bg-[#0b101d] p-2.5 text-xs"
+                >
+                  <div className="text-slate-300">
+                    <span className="font-semibold text-amber-300">You: </span>
+                    {turn.learnerQuestion}
+                  </div>
+                  <div className="text-slate-100">
+                    <span className="font-semibold text-sky-300">
+                      Coach (L{turn.scaffoldLevel}):{" "}
+                    </span>
+                    {turn.coachReply}
+                  </div>
+                  <div className="text-[10px] text-emerald-300/90">
+                    {turn.guardrailIntercepted
+                      ? "Guardrail intercepted spoiler draft -> safe Socratic rewrite"
+                      : "Audited clean by Agent 4 Guardrail"}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {quickQuestions.map((q) => (
+              <button
+                key={q}
+                type="button"
+                disabled={askingFollowUp}
+                onClick={() => submitFollowUp(q)}
+                className="rounded-lg border border-slate-700/90 bg-slate-900/80 px-2 py-1 text-[11px] text-slate-300 transition hover:border-sky-400/60 hover:text-sky-200 disabled:opacity-50"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+
+          <form
+            className="mt-2 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitFollowUp();
+            }}
+          >
+            <input
+              type="text"
+              value={followUpInput}
+              onChange={(e) => setFollowUpInput(e.target.value)}
+              placeholder="Ask why the counterexample breaks your intuition (try asking for the answer!)..."
+              className="flex-1 rounded-xl border border-slate-700/80 bg-[#0b101d] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={askingFollowUp || !followUpInput.trim()}
+              className="inline-flex items-center gap-1 rounded-xl bg-sky-500/20 px-3 py-1.5 text-xs font-semibold text-sky-200 border border-sky-500/40 transition hover:bg-sky-500/30 disabled:opacity-40"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {askingFollowUp ? "..." : "Ask"}
+            </button>
+          </form>
+        </div>
       </div>
 
       {/* Live 4-Agent Multi-Agent Orchestration Inspector */}
