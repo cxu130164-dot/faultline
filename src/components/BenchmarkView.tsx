@@ -26,7 +26,7 @@ export function BenchmarkView() {
   if (loading && !data) {
     return (
       <div className="rounded-2xl border border-slate-800 bg-[#111827]/90 p-10 text-center text-sm text-slate-400">
-        Running 36-sample reproducible evaluation suite across AST, Sandbox Verifier, Bayesian Graph, and Anti-Leakage Guardrail...
+        Running 48-sample reproducible evaluation suite across AST, Sandbox Verifier, Bayesian Graph, and Anti-Leakage Guardrail...
       </div>
     );
   }

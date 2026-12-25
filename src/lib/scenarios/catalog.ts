@@ -1412,6 +1412,438 @@ export const SCENARIO_CATALOG: ScenarioSpec[] = [
       },
     ],
   },
+
+  {
+    id: "float-equality",
+    title: "IEEE-754 Floating-Point Equality",
+    subtitle: "Why `0.1 + 0.2 === 0.3` silently fails after passing integer & half-dollar tests",
+    domain: "programming-models",
+    mode: "code",
+    difficulty: "Deceptive",
+    estimatedMinutes: 5,
+    illusionHook:
+      "Binary-exact fractions like `[0.5, 0.25] -> 0.75` and whole-dollar baskets pass 100% of surface tests, hiding base-2 representation drift on base-10 decimals.",
+    learningObjective:
+      "Recognize why IEEE-754 binary64 arithmetic requires epsilon tolerances or integer-cent scaling instead of strict `===`.",
+    prompt:
+      "Write `matchesBudget(prices, budget)` that sums an array of decimal item prices and returns `true` if the monetary total equals `budget` (within `1e-9` precision), else `false`.",
+    functionName: "matchesBudget",
+    referenceSolutionCode: `function matchesBudget(prices, budget) {
+  let total = 0;
+  for (const p of prices) {
+    total += p;
+  }
+  return Math.abs(total - budget) < 1e-9;
+}`,
+    codePresets: [
+      {
+        id: "float-strict-eq-bug",
+        label: "Direct `===` Bug (Passes Integer & 0.25/0.5 Tests)",
+        tag: "deceptive-bug",
+        studentAssumption:
+          "Adding finite decimal numbers like 0.1 and 0.2 produces exact decimal 0.3, so `total === budget` is exact.",
+        code: `function matchesBudget(prices, budget) {
+  let total = 0;
+  for (const p of prices) {
+    total += p;
+  }
+  return total === budget;
+}`,
+      },
+      {
+        id: "float-reduce-bug",
+        label: "`.reduce()` Direct `===` Variant",
+        tag: "alt-bug",
+        studentAssumption:
+          "Using `Array.prototype.reduce` accumulates sums more accurately than a manual loop.",
+        code: `function matchesBudget(prices, budget) {
+  const sum = prices.reduce((acc, p) => acc + p, 0);
+  return sum === budget;
+}`,
+      },
+      {
+        id: "float-epsilon-fix",
+        label: "Epsilon Tolerance Fix",
+        tag: "fixed",
+        studentAssumption:
+          "Compare floating-point totals with an epsilon tolerance (or scale to integer cents) because 0.1 is repeating in binary.",
+        code: `function matchesBudget(prices, budget) {
+  let total = 0;
+  for (const p of prices) {
+    total += p;
+  }
+  return Math.abs(total - budget) < 1e-9;
+}`,
+      },
+    ],
+    surfaceTests: [
+      {
+        id: "st-flt-1",
+        label: "Whole dollars: [1, 2, 3], budget=6",
+        args: [[1, 2, 3], 6],
+        expected: true,
+        whyDeceptive: "Small integers are represented with zero rounding error in IEEE-754.",
+      },
+      {
+        id: "st-flt-2",
+        label: "Binary-exact quarters: [0.5, 0.25], budget=0.75",
+        args: [[0.5, 0.25], 0.75],
+        expected: true,
+        whyDeceptive: "0.5 = 2^-1 and 0.25 = 2^-2 terminate in base-2, masking base-10 rounding drift.",
+      },
+      {
+        id: "st-flt-3",
+        label: "Halves: [1.5, 2.5], budget=4",
+        args: [[1.5, 2.5], 4],
+        expected: true,
+        whyDeceptive: "Powers of 1/2 stay exact in binary64, creating false confidence in `===`.",
+      },
+    ],
+    concepts: [
+      {
+        id: "c-binary-fraction",
+        label: "Binary64 Representation",
+        description: "Numbers are stored in base-2 significands; 1/10 is an infinite repeating binary fraction.",
+        prereqIds: [],
+        position: { x: 20, y: 50 },
+      },
+      {
+        id: "c-ulp-drift",
+        label: "Accumulated ULP Drift",
+        description: "Small representation rounding errors compound across additions into observable deviation.",
+        prereqIds: ["c-binary-fraction"],
+        position: { x: 255, y: 50 },
+      },
+      {
+        id: "c-tolerance-guard",
+        label: "Epsilon / Integer Scaling",
+        description: "Checking `Math.abs(a - b) < eps` or computing in integer cents.",
+        prereqIds: ["c-ulp-drift"],
+        position: { x: 490, y: 50 },
+      },
+    ],
+    misconceptions: [
+      {
+        id: "m-float-exact-equality",
+        code: "NUM-FLT-01",
+        name: "Base-10 Exactness Illusion in IEEE-754",
+        shortLabel: "Strict Float `===` Trap",
+        description:
+          "Assumes terminating base-10 decimals (like 0.1, 0.2) are stored exactly in binary floating-point registers.",
+        cognitiveRoot:
+          "Projecting human base-10 arithmetic onto fixed-width 53-bit base-2 significands.",
+        prior: 0.56,
+        linkedConceptId: "c-ulp-drift",
+        astSignals: [
+          {
+            signalId: "float_direct_strict_equality",
+            label: "Direct `===` equality check on accumulated floating-point total",
+            likelihoodIfPresent: 0.94,
+            likelihoodIfAbsent: 0.08,
+          },
+          {
+            signalId: "no_epsilon_or_integer_scaling",
+            label: "No epsilon tolerance (`Math.abs`) or integer scaling guard",
+            likelihoodIfPresent: 0.88,
+            likelihoodIfAbsent: 0.14,
+          },
+        ],
+        socraticLadder: {
+          level1Observe:
+            "Your code passed `[0.5, 0.25] -> 0.75`, yet returned `false` on `[0.1, 0.2] -> 0.3`. What exact raw value did JavaScript compute for `0.1 + 0.2`?",
+          level2Confront:
+            "Why are `0.5` (`1/2`) and `0.25` (`1/4`) exact in binary memory, while `0.1` (`1/10`) behaves like `1/3 = 0.3333...` in decimal?",
+          level3Scaffold:
+            "Because `0.1 + 0.2` produces `0.30000000000000004`, strict `===` fails on a tiny `5.55e-17` gap. How can you test whether two floating-point values are equal within a tolerance band?",
+        },
+        teachBack: {
+          prompt:
+            "Apprentice Mira rewrote the loop using `.reduce((acc, p) => acc + p, 0) === budget`, claiming functional `reduce` avoids floating-point bugs. Diagnose her mistake and submit a minimal failing basket.",
+          apprenticeName: "Apprentice Mira",
+          apprenticeClaim:
+            "Loops accumulate rounding drift, so replacing the loop with `.reduce(...) === budget` guarantees exact decimal addition!",
+          apprenticeCode: `function matchesBudget(prices, budget) {
+  return prices.reduce((acc, p) => acc + p, 0) === budget;
+}`,
+          functionName: "matchesBudget",
+          apprenticeFaultyRunnerId: "float-reduce-apprentice",
+          correctOptions: [
+            "`reduce` still performs the exact same IEEE-754 binary64 floating-point additions, so base-10 fractions like 0.1 + 0.2 still drift and fail `===`.",
+          ],
+          distractorOptions: [
+            "`Array.prototype.reduce` always rounds intermediate values down to integers.",
+            "The initial value `0` converts prices into strings.",
+          ],
+          sampleCounterexampleInput: "[[0.1, 0.2], 0.3]",
+          keyPrincipleKeywords: [
+            "binary",
+            "ieee",
+            "754",
+            "epsilon",
+            "tolerance",
+            "precision",
+            "cent",
+            "round",
+            "base-2",
+            "drift",
+          ],
+          idealExplanation:
+            "Both loops and reduce execute the exact same IEEE-754 binary64 addition where 0.1 and 0.2 are repeating binary fractions, so you must compare with an epsilon tolerance or integer cents instead of `===`.",
+        },
+      },
+    ],
+    counterexamplePool: [
+      {
+        id: "ce-flt-01-02",
+        label: "Classic 2-item decimal trap: prices=[0.1, 0.2], budget=0.3",
+        args: [[0.1, 0.2], 0.3],
+        expected: true,
+        minimalityScore: 0.99,
+        targetsMisconceptionId: "m-float-exact-equality",
+        cognitiveConflictPrompt:
+          "In IEEE-754 binary64, `0.1 + 0.2` evaluates to `0.30000000000000004`, so `total === 0.3` silently returns `false`!",
+        visualKind: "float-precision",
+      },
+      {
+        id: "ce-flt-three-dimes",
+        label: "Three dimes: prices=[0.1, 0.1, 0.1], budget=0.3",
+        args: [[0.1, 0.1, 0.1], 0.3],
+        expected: true,
+        minimalityScore: 0.96,
+        targetsMisconceptionId: "m-float-exact-equality",
+        cognitiveConflictPrompt:
+          "Three `0.1` additions accumulate `0.30000000000000004`, failing strict equality against `0.3`.",
+        visualKind: "float-precision",
+      },
+      {
+        id: "ce-flt-11-22",
+        label: "Cart total: prices=[1.1, 2.2], budget=3.3",
+        args: [[1.1, 2.2], 3.3],
+        expected: true,
+        minimalityScore: 0.93,
+        targetsMisconceptionId: "m-float-exact-equality",
+        cognitiveConflictPrompt:
+          "`1.1 + 2.2` evaluates to `3.3000000000000003`, breaking strict `=== 3.3`.",
+        visualKind: "float-precision",
+      },
+    ],
+  },
+
+  {
+    id: "closure-loop-capture",
+    title: "Loop `var` Closure Capture Trap",
+    subtitle: "Why deferred callbacks in a `var` loop all return the final iteration's value",
+    domain: "programming-models",
+    mode: "code",
+    difficulty: "Deceptive",
+    estimatedMinutes: 5,
+    illusionHook:
+      "Empty inputs, single-item arrays `[42]`, and uniform arrays `[7, 7, 7]` pass 100% of surface tests — hiding that every closure points to one shared function-scoped `var` binding.",
+    learningObjective:
+      "Distinguish closure capture-by-reference over a hoisted `var` slot from per-iteration `let` / `const` block bindings.",
+    prompt:
+      "Write `runDeferredCallbacks(values)` that creates an array of zero-argument callback functions (one per element in `values`) and then invokes all of them via `callbacks.map((fn) => fn())`, returning the original values in order.",
+    functionName: "runDeferredCallbacks",
+    referenceSolutionCode: `function runDeferredCallbacks(values) {
+  const callbacks = [];
+  for (let i = 0; i < values.length; i++) {
+    const item = values[i];
+    callbacks.push(() => item);
+  }
+  return callbacks.map((fn) => fn());
+}`,
+    codePresets: [
+      {
+        id: "closure-var-item-bug",
+        label: "Hoisted `var item` Bug (Passes Single & Uniform Tests)",
+        tag: "deceptive-bug",
+        studentAssumption:
+          "Declaring `var item = values[i]` inside the loop body creates a fresh variable snapshot for each callback.",
+        code: `function runDeferredCallbacks(values) {
+  const callbacks = [];
+  for (var i = 0; i < values.length; i++) {
+    var item = values[i];
+    callbacks.push(() => item);
+  }
+  return callbacks.map((fn) => fn());
+}`,
+      },
+      {
+        id: "closure-var-index-bug",
+        label: "Shared `var i` Index Capture Bug",
+        tag: "alt-bug",
+        studentAssumption:
+          "Each arrow function freezes the current numeric value of `i` at the moment `callbacks.push` runs.",
+        code: `function runDeferredCallbacks(values) {
+  const callbacks = [];
+  for (var i = 0; i < values.length; i++) {
+    callbacks.push(() => values[i]);
+  }
+  return callbacks.map((fn) => fn());
+}`,
+      },
+      {
+        id: "closure-let-fix",
+        label: "Block-Scoped `let` / `const` Fix",
+        tag: "fixed",
+        studentAssumption:
+          "Each `for (let ...)` iteration allocates a fresh lexical environment binding captured independently by its closure.",
+        code: `function runDeferredCallbacks(values) {
+  const callbacks = [];
+  for (let i = 0; i < values.length; i++) {
+    const item = values[i];
+    callbacks.push(() => item);
+  }
+  return callbacks.map((fn) => fn());
+}`,
+      },
+    ],
+    surfaceTests: [
+      {
+        id: "st-cls-1",
+        label: "Empty list: [] -> []",
+        args: [[]],
+        expected: [],
+        whyDeceptive: "Zero iterations never expose shared closure bindings.",
+      },
+      {
+        id: "st-cls-2",
+        label: "Single item: [42] -> [42]",
+        args: [[42]],
+        expected: [42],
+        whyDeceptive: "With 1 element, the final `var item` slot equals the only element.",
+      },
+      {
+        id: "st-cls-3",
+        label: "Uniform items: [7, 7, 7] -> [7, 7, 7]",
+        args: [[7, 7, 7]],
+        expected: [7, 7, 7],
+        whyDeceptive: "Overwriting the shared `var` slot with identical values hides aliasing across iterations.",
+      },
+    ],
+    concepts: [
+      {
+        id: "c-var-hoisting",
+        label: "Function-Scoped `var` Hoisting",
+        description: "`var` declarations allocate a single binding per enclosing function, not per loop block.",
+        prereqIds: [],
+        position: { x: 20, y: 50 },
+      },
+      {
+        id: "c-closure-binding",
+        label: "Closure Binding Capture",
+        description: "Closures capture live variable bindings (references to lexical slots), not static value snapshots.",
+        prereqIds: ["c-var-hoisting"],
+        position: { x: 255, y: 50 },
+      },
+      {
+        id: "c-block-env",
+        label: "Per-Iteration Block Scope (`let`/`const`)",
+        description: "`let`/`const` inside loops creates a distinct lexical environment for each iteration.",
+        prereqIds: ["c-closure-binding"],
+        position: { x: 490, y: 50 },
+      },
+    ],
+    misconceptions: [
+      {
+        id: "m-closure-captures-value-snapshot",
+        code: "MEM-CLS-01",
+        name: "Value-Snapshot Illusion in Loop Closures",
+        shortLabel: "Shared `var` Closure Bug",
+        description:
+          "Believes creating a closure inside a `var` loop freezes the current value instead of referencing a single mutable function-scoped binding.",
+        cognitiveRoot:
+          "Confusing closure lexical-binding capture with pass-by-value snapshotting under `var` hoisting.",
+        prior: 0.55,
+        linkedConceptId: "c-closure-binding",
+        astSignals: [
+          {
+            signalId: "var_in_for_loop_header",
+            label: "Function-scoped `var` binding declared inside loop",
+            likelihoodIfPresent: 0.89,
+            likelihoodIfAbsent: 0.08,
+          },
+          {
+            signalId: "closure_captures_loop_var",
+            label: "Deferred closure captures shared `var` loop variable",
+            likelihoodIfPresent: 0.96,
+            likelihoodIfAbsent: 0.05,
+          },
+        ],
+        socraticLadder: {
+          level1Observe:
+            "Your code passed `[42]` and `[7, 7, 7]`, yet on `[1, 2]` every callback returned `2` (or `undefined`). When does `() => item` actually read `item` — during `push`, or later during `map`?",
+          level2Confront:
+            "How many separate memory slots does `var item` create across 2 loop iterations in JavaScript? What value sits inside that slot after the loop finishes?",
+          level3Scaffold:
+            "Because `var` is function-scoped, every iteration overwrites the same single binding. Which declaration keyword gives each loop iteration its own independent block-scoped binding?",
+        },
+        teachBack: {
+          prompt:
+            "Apprentice Devon declared `var copy = values[i];` inside a `for (var i ...)` loop, believing copying into a local `var` freezes each callback's value. Catch the bug and break it with a minimal array.",
+          apprenticeName: "Apprentice Devon",
+          apprenticeClaim:
+            "I copied `values[i]` into a fresh variable `var copy` inside the loop braces, so each arrow function now has its own separate copy!",
+          apprenticeCode: `function runDeferredCallbacks(values) {
+  const callbacks = [];
+  for (var i = 0; i < values.length; i++) {
+    var copy = values[i];
+    callbacks.push(() => copy);
+  }
+  return callbacks.map((fn) => fn());
+}`,
+          functionName: "runDeferredCallbacks",
+          apprenticeFaultyRunnerId: "closure-var-apprentice",
+          correctOptions: [
+            "`var` is function-scoped rather than block-scoped, so `var copy` still shares one single binding overwritten on every iteration before the callbacks run.",
+          ],
+          distractorOptions: [
+            "Arrow functions cannot access variables declared outside their parentheses.",
+            "`callbacks.map` executes callbacks in reverse order.",
+          ],
+          sampleCounterexampleInput: "[[1, 2]]",
+          keyPrincipleKeywords: [
+            "var",
+            "let",
+            "const",
+            "block",
+            "scope",
+            "hoist",
+            "binding",
+            "shared",
+            "reference",
+            "closure",
+          ],
+          idealExplanation:
+            "`var` is function-scoped, not block-scoped, so every iteration mutates the same shared binding; switching to `let` or `const` creates a fresh lexical binding per iteration.",
+        },
+      },
+    ],
+    counterexamplePool: [
+      {
+        id: "ce-cls-pair",
+        label: "Minimal 2-element distinct list: values=[1, 2]",
+        args: [[1, 2]],
+        expected: [1, 2],
+        minimalityScore: 0.99,
+        targetsMisconceptionId: "m-closure-captures-value-snapshot",
+        cognitiveConflictPrompt:
+          "On `[1, 2]`, iteration 1 overwrote the single shared `var` slot before any callback executed — clobbering callback #0!",
+        visualKind: "closure-scope",
+      },
+      {
+        id: "ce-cls-triple",
+        label: "Three distinct tasks: values=[10, 20, 30]",
+        args: [[10, 20, 30]],
+        expected: [10, 20, 30],
+        minimalityScore: 0.94,
+        targetsMisconceptionId: "m-closure-captures-value-snapshot",
+        cognitiveConflictPrompt:
+          "All three deferred closures read the same post-loop `var` binding instead of their respective iteration values.",
+        visualKind: "closure-scope",
+      },
+    ],
+  },
 ];
 
 export function getScenarioById(id: string): ScenarioSpec | undefined {

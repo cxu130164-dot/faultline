@@ -1,7 +1,18 @@
 "use client";
 
-import React from "react";
-import { CheckCircle2, Flame, ShieldCheck, XCircle } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Pause,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  XCircle,
+  Zap,
+} from "lucide-react";
 import type { VerifiedCounterexample } from "@/lib/engine/types";
 
 interface Props {
@@ -13,6 +24,37 @@ export function CounterexampleVisualizer({
   counterexample,
   allVerifiedPass,
 }: Props) {
+  const traceFrames = counterexample?.visualBreakdown.traceFrames ?? [];
+  const firstDivergeIndex = Math.max(
+    0,
+    traceFrames.findIndex((f) => f.diverged)
+  );
+  const [stepIdx, setStepIdx] = useState<number>(firstDivergeIndex);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+
+  // 反例切换时自动定位到首次分叉帧并暂停播放
+  useEffect(() => {
+    setIsPlaying(false);
+    const nextFrames = counterexample?.visualBreakdown.traceFrames ?? [];
+    const idx = nextFrames.findIndex((f) => f.diverged);
+    setStepIdx(idx >= 0 ? idx : 0);
+  }, [counterexample?.id, counterexample?.visualBreakdown.title]);
+
+  // 自动步进回放定时器
+  useEffect(() => {
+    if (!isPlaying || traceFrames.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setStepIdx((prev) => {
+        if (prev >= traceFrames.length - 1) {
+          setIsPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, traceFrames.length]);
+
   if (allVerifiedPass || !counterexample) {
     return (
       <div className="rounded-2xl border border-emerald-500/35 bg-emerald-950/20 p-4">
@@ -34,6 +76,8 @@ export function CounterexampleVisualizer({
 
   const { visualBreakdown } = counterexample;
   const payload = visualBreakdown.payload;
+  const safeStepIdx = Math.min(stepIdx, Math.max(0, traceFrames.length - 1));
+  const activeFrame = traceFrames[safeStepIdx];
 
   return (
     <div className="rounded-2xl border border-rose-500/45 bg-[#14101d] p-4 shadow-lg">
@@ -287,7 +331,239 @@ export function CounterexampleVisualizer({
             ))}
           </div>
         )}
+
+        {visualBreakdown.kind === "float-precision" && (
+          <div className="space-y-2 text-xs">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-rose-500/35 bg-rose-950/30 p-2">
+                <div className="text-[11px] text-rose-300">IEEE-754 Binary64 Sum</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-rose-100">
+                  {String(payload.actualFloatSum)}
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-2">
+                <div className="text-[11px] text-emerald-300">Exact Base-10 Target</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-emerald-100">
+                  {String(payload.budget)}{" "}
+                  <span className="text-[11px] font-normal text-amber-300">
+                    (drift {Number(payload.drift).toExponential(2)})
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-1">
+              {(
+                (payload.stepRows as {
+                  index: number;
+                  item: number;
+                  floatSum: number;
+                  exactDecimal: number;
+                  drift: number;
+                }[]) ?? []
+              ).map((r) => (
+                <div
+                  key={r.index}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/90 px-2.5 py-1.5 font-mono text-[11px] text-slate-300"
+                >
+                  <span>
+                    +{r.item} → binary64:{" "}
+                    <strong className={r.drift !== 0 ? "text-rose-300" : "text-slate-100"}>
+                      {String(r.floatSum)}
+                    </strong>
+                  </span>
+                  <span className="text-slate-400">
+                    exact: {r.exactDecimal.toFixed(2)} (Δ={r.drift})
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {visualBreakdown.kind === "closure-scope" && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+            <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 p-2.5">
+              <div className="text-[11px] font-semibold text-rose-300">
+                Single Shared `var` Slot (Hoisted)
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                {((payload.values as number[]) ?? []).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className="rounded border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-rose-200"
+                  >
+                    cb[{idx}] → slot#0
+                  </span>
+                ))}
+              </div>
+              <div className="mt-2 font-mono text-[11px] text-rose-200">
+                Post-loop return: <strong>{JSON.stringify(payload.studentOutput)}</strong>
+              </div>
+            </div>
+            <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-2.5">
+              <div className="text-[11px] font-semibold text-emerald-300">
+                Per-Iteration `let`/`const` Frames
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                {((payload.values as number[]) ?? []).map((v, idx) => (
+                  <span
+                    key={idx}
+                    className="rounded border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-emerald-200"
+                  >
+                    cb[{idx}] → frame#{idx}({v})
+                  </span>
+                ))}
+              </div>
+              <div className="mt-2 font-mono text-[11px] text-emerald-200">
+                Post-loop return: <strong>{JSON.stringify(payload.expectedOutput)}</strong>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* 交互式步进执行轨迹调试器（支持单步/播放/直达分叉点） */}
+      {traceFrames.length > 0 && activeFrame && (
+        <div className="mt-3 rounded-xl border border-slate-800 bg-[#0b101d] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Zap className="h-3.5 w-3.5 text-amber-400" />
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                Step-by-Step Counterexample Trace ({safeStepIdx + 1}/{traceFrames.length})
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Previous trace step"
+                onClick={() => {
+                  setIsPlaying(false);
+                  setStepIdx((i) => Math.max(0, i - 1));
+                }}
+                disabled={safeStepIdx === 0}
+                className="rounded-md border border-slate-700 bg-slate-900 p-1 text-slate-300 hover:border-sky-400 disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isPlaying && safeStepIdx >= traceFrames.length - 1) {
+                    setStepIdx(0);
+                  }
+                  setIsPlaying((p) => !p);
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+              >
+                {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                {isPlaying ? "Pause" : "Replay"}
+              </button>
+              <button
+                type="button"
+                aria-label="Next trace step"
+                onClick={() => {
+                  setIsPlaying(false);
+                  setStepIdx((i) => Math.min(traceFrames.length - 1, i + 1));
+                }}
+                disabled={safeStepIdx >= traceFrames.length - 1}
+                className="rounded-md border border-slate-700 bg-slate-900 p-1 text-slate-300 hover:border-sky-400 disabled:opacity-40"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                title="Jump to first divergence point"
+                onClick={() => {
+                  setIsPlaying(false);
+                  setStepIdx(firstDivergeIndex);
+                }}
+                className="rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/25"
+              >
+                Divergence
+              </button>
+              <button
+                type="button"
+                aria-label="Reset trace to step 1"
+                onClick={() => {
+                  setIsPlaying(false);
+                  setStepIdx(0);
+                }}
+                className="rounded-md border border-slate-700 bg-slate-900 p-1 text-slate-400 hover:text-slate-200"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+
+          {/* 步进时间轴胶囊 */}
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {traceFrames.map((f, idx) => (
+              <button
+                key={f.step}
+                type="button"
+                onClick={() => {
+                  setIsPlaying(false);
+                  setStepIdx(idx);
+                }}
+                className={`rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                  idx === safeStepIdx
+                    ? f.diverged
+                      ? "border-rose-400 bg-rose-500/25 text-rose-100"
+                      : "border-sky-400 bg-sky-500/25 text-sky-100"
+                    : f.diverged
+                      ? "border-rose-500/35 bg-rose-950/30 text-rose-300/90 hover:border-rose-400"
+                      : "border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700"
+                }`}
+              >
+                S{f.step}: {f.label}
+                {f.diverged ? " !" : ""}
+              </button>
+            ))}
+          </div>
+
+          {/* 当前帧详细状态对比 */}
+          <div className="mt-2.5 rounded-lg border border-slate-800/90 bg-slate-950/70 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold text-slate-200">
+                Step {activeFrame.step}: {activeFrame.label}
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  activeFrame.diverged
+                    ? "bg-rose-500/20 text-rose-300"
+                    : "bg-slate-800 text-slate-300"
+                }`}
+              >
+                {activeFrame.diverged ? "Mental Model Diverged" : "Aligned So Far"}
+              </span>
+            </div>
+            <p className="mt-1 font-mono text-[11px] text-slate-400">
+              {activeFrame.stateSummary}
+            </p>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-rose-500/25 bg-rose-950/20 px-2.5 py-1.5 text-[11px]">
+                <span className="text-[10px] uppercase tracking-wider text-rose-300">
+                  Your Model State
+                </span>
+                <div className="mt-0.5 font-mono text-rose-100">
+                  {activeFrame.studentValue}
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/20 px-2.5 py-1.5 text-[11px]">
+                <span className="text-[10px] uppercase tracking-wider text-emerald-300">
+                  Deterministic Reality
+                </span>
+                <div className="mt-0.5 font-mono text-emerald-100">
+                  {activeFrame.expectedValue}
+                </div>
+              </div>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-amber-200/90">
+              {activeFrame.note}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
