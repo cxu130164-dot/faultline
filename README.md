@@ -5,6 +5,7 @@
 > **Misconception-Driven Interactive Debugger & Multi-Agent Socratic Sandbox**  
 > Built for **ConstructEd 2026** and **ForgeHacks December 2026 (`AI + Education` & Vixentio Multi-Agent Track)**.  
 > **Live Demo**: https://faultline-f9pt.netlify.app/  
+> **Demo Video (2:38)**: https://youtu.be/hVoYMr0ZE7k  
 > **Repository**: https://github.com/cxu130164-dot/faultline
 
 ![FaultLine Diagnostic Sandbox Hero View](./docs/screenshots/hero-sandbox.png)

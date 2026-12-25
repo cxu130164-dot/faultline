@@ -3,6 +3,7 @@
 > **Theme Alignment**: *Build beyond the right answer to construct a new educational future.*  
 > **Suggested Track Pathways**: `App/Software Development` + `Machine Learning/AI Workflow` (`Understand and Diagnose` & `Explain and Explore`)  
 > **Live Prototype**: https://faultline-f9pt.netlify.app/  
+> **Demo Video (2:38)**: https://youtu.be/hVoYMr0ZE7k  
 > **Public Repository**: https://github.com/cxu130164-dot/faultline
 
 ---
