@@ -42,20 +42,36 @@ In the generative AI era, obtaining a **correct final answer** has become practi
 
 ## 3. Depth of Evaluation & Empirical Results (20% Focus)
 
-To move beyond anecdotal demos, FaultLine ships with an automated, reproducible **48-sample Evaluation Harness** (`npm run eval`, also inspectable live inside the web app's **Evaluation** tab) spanning 8 cross-disciplinary scenarios across 4 domains (`Algorithms`, `Programming Models`, `Probability`, `Causal Data`), plus an optional live-model comparative script (`npm run eval:live`) for auditing any OpenAI-compatible LLM against the same anti-leakage guardrail:
+### 3.1 Deterministic 48-Sample Benchmark (`npm run eval`)
+
+To move beyond anecdotal demos, FaultLine ships with an automated, reproducible **48-sample Evaluation Harness** (`npm run eval`, v2.1.0, full-catalog SHA-256 digest `c5674458f7f9298e`, also inspectable live inside the web app's **Evaluation** tab) spanning 8 cross-disciplinary scenarios across 4 domains (`Algorithms`, `Programming Models`, `Probability`, `Causal Data`):
 
 | Evaluation Dimension | Single-LLM Baseline | FaultLine (4-Agent + Verifiers) | Interpretation |
 |---|---|---|---|
 | **Answer Leakage Rate** *(lower is better)* | 81.3% | **0.0%** | Deterministic guardrail eliminates direct solution handouts |
 | **Misconception Precision@1** | N/A *(unstructured chat)* | **100.0%** | AST + sandbox fingerprints reliably pinpoint the top fault |
 | **Deterministic Counterexample Validity** *(36 VM + 12 Math)* | 50.0% *(code baseline)* | **100.0%** *(VM 100%, Math 100%)* | Differential VM execution (code) and deterministic solvers (probability/causal) filter out invalid inputs |
-| **Spoiler Draft Interceptions** | 0 | **17 / 17 blocked** | Every injected leaky coach draft was caught and rewritten |
-| **Average Pipeline Latency** | — | **~5–6 ms** | Instantaneous feedback even without external API calls (see `eval-report.json`) |
+| **Adversarial Spoilers Blocked** *(48 runs audited)* | 0 | **17 / 17 blocked** | Every injected leaky coach draft was caught and rewritten |
+| **Average Pipeline Latency** | — | **~5 ms** *(4.86 ms)* | Instantaneous feedback even without external API calls (see `eval-report.json`) |
+
+### 3.2 Live Frontier Model Audit (`deepseek-v4.1-flash-1214`, `npm run eval:live`)
+
+To test FaultLine against real generative tutor behavior rather than synthetic baselines alone, we evaluated a live OpenAI-compatible model (`deepseek-v4.1-flash-1214`) across **16 representative student misconception samples** (2 per scenario across all 8 scenarios; full per-sample audit published in `live-eval-report.json`), comparing a standard helpful-tutor prompt against the exact same model running inside FaultLine's 4-agent + verifier + anti-leakage guardrail pipeline:
+
+| Metric (16 Live Samples · `deepseek-v4.1-flash-1214`) | Raw Single LLM Tutor | FaultLine (`llm+verified` + Guardrail) | Key Finding |
+|---|---|---|---|
+| **Live Completions Verified** | 16 / 16 | **16 / 16 (`llm+verified`)** | Zero fallback drops across all 8 scenarios |
+| **Answer Leakage Rate** *(lower is better)* | **100.0% (16 / 16)** | **0.0% (0 / 16)** | Raw LLM leaked full code blocks (12/12) or exact answers (`9%`, `0.0902`, `88.7%`, 4/4) |
+| **Misconception Precision@1** | N/A | **100.0% (16 / 16)** | Deterministic AST + math fingerprints anchor model guidance |
+| **Verified Counterexample Validity** | Unverified | **100.0% (12 VM + 4 Math)** | Every cognitive conflict backed by executable proof |
+| **Average End-to-End Latency** | — | **2.31 s** | Deterministic mode delivers same core loop in `4.86 ms` |
+
+Notably, on `PROB-BAY-S2`, the raw model wrote the posterior as a decimal proportion (`0.0902`) rather than a percentage — directly demonstrating why simple `%` regexes fail and why our multi-format numeric guardrail (covering `%`/`percent`, decimal proportions, ratios, localized comma decimals, and spelled-out English numbers) is essential in production EdTech.
 
 ### Limitations & Honest Error Analysis
 1. **Novel Unmodeled Misconceptions**: In the curated scenarios, Bayesian Precision@1 benefits from pre-authored misconception priors and AST rules. For arbitrary unknown misconceptions in free-form code, FaultLine currently relies on the **Custom Code Lab**'s differential sandbox + optional LLM synthesis, where structured prior tracking is not yet auto-generated.
-2. **Explain-Back Semantic Nuance**: In offline deterministic mode, Stage 3 principle explanations are graded via keyword coverage + length rather than deep semantic entailment; enabling optional BYOK LLM mode mitigates this, and future work will add small local cross-encoder rubrics.
-3. **Single-Language Sandbox Boundary**: Current code execution targets JavaScript inside a zero-host-reference `node:vm` realm (string-only JSON boundary with in-timeout serialization) for zero-cold-start serverless deployment; multi-tenant adversarial production deployments should pair this with an OS-level microVM/container boundary.
+2. **Explain-Back Semantic Nuance**: While counterexample verification in Stage 3 is 100% deterministic (isolated VM sandbox for code; mathematical Bayes/Simpson solvers for reasoning), the separate natural-language principle explanation check uses a transparent heuristic causal-mechanism rubric (explicitly labeled `heuristic-rubric` in both API and UI, rejecting uncertainty/non-explanation text) rather than neural semantic entailment; future work will add small local cross-encoder rubrics.
+3. **Single-Language Sandbox Boundary**: Current code execution targets JavaScript inside a zero-host-reference `node:vm` realm (string-only JSON boundary with in-timeout serialization, paired with DNS-pinned TLS socket SSRF defenses and streaming UTF-8 body byte limits) for zero-cold-start serverless deployment; multi-tenant adversarial production deployments should pair this with an OS-level microVM/container boundary.
 
 ---
 

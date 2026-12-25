@@ -3,7 +3,7 @@ import path from "node:path";
 import { runFullBenchmark } from "./benchmark-engine";
 
 async function main() {
-  const report = await runFullBenchmark(true);
+  const report = await runFullBenchmark(true, { bypassCooldown: true });
   const outPath = path.resolve(process.cwd(), "eval-report.json");
   fs.writeFileSync(outPath, JSON.stringify(report, null, 2), "utf-8");
 

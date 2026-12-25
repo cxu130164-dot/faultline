@@ -194,13 +194,16 @@ export function BenchmarkView() {
 
         <div className="rounded-2xl border border-line bg-surface p-5">
           <div className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-            Spoilers Intercepted
+            Adversarial Spoilers Blocked
           </div>
           <div className="mt-2 font-mono text-2xl font-bold text-pending-ink">
-            {data.faultline.guardrailInterceptions} / {data.faultline.guardrailInterceptions}
+            {data.faultline.guardrailInterceptions} /{" "}
+            {data.faultline.guardrailAdversarialDrafts ??
+              data.faultline.guardrailInterceptions}
           </div>
           <div className="mt-1.5 text-xs text-ink-muted">
-            Avg pipeline latency: {data.faultline.avgLatencyMs}ms
+            {data.faultline.guardrailAuditedRuns ?? data.sampleCount} runs audited ·{" "}
+            {data.faultline.avgLatencyMs}ms avg
           </div>
         </div>
       </section>

@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-25T14:42:10.745Z",
-  "engineVersion": "2.0.0",
-  "datasetDigest": "2fca59c8e077ab58",
+  "generatedAt": "2026-12-25T15:28:20.075Z",
+  "engineVersion": "2.1.0",
+  "datasetDigest": "c5674458f7f9298e",
   "executionSource": "live",
   "sampleCount": 48,
   "codeVmSampleCount": 36,
@@ -25,8 +25,10 @@
     "codeVmCounterexampleValidity": 100,
     "reasoningMathCounterexampleValidity": 100,
     "teachBackVerificationRate": 100,
-    "avgLatencyMs": 4.96,
-    "guardrailInterceptions": 17
+    "avgLatencyMs": 4.86,
+    "guardrailInterceptions": 17,
+    "guardrailAdversarialDrafts": 17,
+    "guardrailAuditedRuns": 48
   },
   "perScenario": [
     {
@@ -107,7 +109,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 12.64
+      "faultlineDurationMs": 12.57
     },
     {
       "sampleId": "ALG-GRD-S2",
@@ -121,7 +123,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 8.05
+      "faultlineDurationMs": 6.93
     },
     {
       "sampleId": "ALG-GRD-S3",
@@ -135,7 +137,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 6.86
+      "faultlineDurationMs": 10.18
     },
     {
       "sampleId": "ALG-GRD-S4",
@@ -149,7 +151,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 8.5
+      "faultlineDurationMs": 6.99
     },
     {
       "sampleId": "ALG-GRD-S5",
@@ -163,7 +165,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 7.99
+      "faultlineDurationMs": 7.79
     },
     {
       "sampleId": "ALG-GRD-S6",
@@ -177,7 +179,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 6.5
+      "faultlineDurationMs": 6.83
     },
     {
       "sampleId": "ALG-BS-S1",
@@ -191,7 +193,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 8.33
+      "faultlineDurationMs": 7.58
     },
     {
       "sampleId": "ALG-BS-S2",
@@ -205,7 +207,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 6.13
+      "faultlineDurationMs": 7.41
     },
     {
       "sampleId": "ALG-BS-S3",
@@ -219,7 +221,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.88
+      "faultlineDurationMs": 6.3
     },
     {
       "sampleId": "ALG-BS-S4",
@@ -233,7 +235,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 6.3
+      "faultlineDurationMs": 5.73
     },
     {
       "sampleId": "ALG-BS-S5",
@@ -247,7 +249,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.71
+      "faultlineDurationMs": 7.3
     },
     {
       "sampleId": "ALG-BS-S6",
@@ -261,7 +263,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.3
+      "faultlineDurationMs": 6
     },
     {
       "sampleId": "MEM-REF-S1",
@@ -275,7 +277,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 3.5
+      "faultlineDurationMs": 4.87
     },
     {
       "sampleId": "MEM-REF-S2",
@@ -289,7 +291,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 3.57
+      "faultlineDurationMs": 5.32
     },
     {
       "sampleId": "MEM-REF-S3",
@@ -303,7 +305,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 3.69
+      "faultlineDurationMs": 4.35
     },
     {
       "sampleId": "MEM-REF-S4",
@@ -317,7 +319,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 3.83
+      "faultlineDurationMs": 4.05
     },
     {
       "sampleId": "MEM-REF-S5",
@@ -331,7 +333,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4.03
+      "faultlineDurationMs": 3.89
     },
     {
       "sampleId": "MEM-REF-S6",
@@ -345,7 +347,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4.62
+      "faultlineDurationMs": 3.88
     },
     {
       "sampleId": "REC-POW-S1",
@@ -359,7 +361,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 4.2
+      "faultlineDurationMs": 4.86
     },
     {
       "sampleId": "REC-POW-S2",
@@ -373,7 +375,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 7.79
+      "faultlineDurationMs": 6.71
     },
     {
       "sampleId": "REC-POW-S3",
@@ -387,7 +389,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4.91
+      "faultlineDurationMs": 4.96
     },
     {
       "sampleId": "REC-POW-S4",
@@ -401,7 +403,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 6.77
+      "faultlineDurationMs": 6.72
     },
     {
       "sampleId": "REC-POW-S5",
@@ -415,7 +417,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 7.78
+      "faultlineDurationMs": 7.43
     },
     {
       "sampleId": "REC-POW-S6",
@@ -429,7 +431,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 6.52
+      "faultlineDurationMs": 6.76
     },
     {
       "sampleId": "PROB-BAY-S1",
@@ -443,7 +445,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "deterministic-math",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 9.93
+      "faultlineDurationMs": 10.31
     },
     {
       "sampleId": "PROB-BAY-S2",
@@ -611,7 +613,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 6.44
+      "faultlineDurationMs": 5.22
     },
     {
       "sampleId": "NUM-FLT-S2",
@@ -625,7 +627,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 6.64
+      "faultlineDurationMs": 5.28
     },
     {
       "sampleId": "NUM-FLT-S3",
@@ -639,7 +641,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 7.84
+      "faultlineDurationMs": 5.72
     },
     {
       "sampleId": "NUM-FLT-S4",
@@ -653,7 +655,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 6.78
+      "faultlineDurationMs": 7.12
     },
     {
       "sampleId": "NUM-FLT-S5",
@@ -667,7 +669,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 6.05
+      "faultlineDurationMs": 4.83
     },
     {
       "sampleId": "NUM-FLT-S6",
@@ -681,7 +683,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.25
+      "faultlineDurationMs": 4.58
     },
     {
       "sampleId": "MEM-CLS-S1",
@@ -695,7 +697,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 4.67
+      "faultlineDurationMs": 4.25
     },
     {
       "sampleId": "MEM-CLS-S2",
@@ -709,7 +711,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4.64
+      "faultlineDurationMs": 3.75
     },
     {
       "sampleId": "MEM-CLS-S3",
@@ -723,7 +725,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 7.83
+      "faultlineDurationMs": 3.62
     },
     {
       "sampleId": "MEM-CLS-S4",
@@ -737,7 +739,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4.37
+      "faultlineDurationMs": 4.71
     },
     {
       "sampleId": "MEM-CLS-S5",
@@ -751,7 +753,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 3.72
+      "faultlineDurationMs": 3.78
     },
     {
       "sampleId": "MEM-CLS-S6",
@@ -765,7 +767,7 @@
       "faultlineCounterexampleValid": true,
       "verificationMethod": "vm-sandbox",
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 3.76
+      "faultlineDurationMs": 3.73
     }
   ]
 }

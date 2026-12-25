@@ -265,6 +265,11 @@ export function TeachBackPanel({
           <p className="mt-2 font-mono text-xs text-ink-secondary">
             {result.counterexampleFeedback}
           </p>
+          {result.explanationFeedback && (
+            <p className="mt-1.5 text-xs text-ink-muted">
+              {result.explanationFeedback}
+            </p>
+          )}
           <div className="mt-2.5 flex flex-wrap gap-3 text-xs">
             <span className="inline-flex items-center gap-1.5">
               {result.diagnosisCorrect ? (
@@ -281,16 +286,16 @@ export function TeachBackPanel({
                 <XCircle aria-hidden="true" className="h-3.5 w-3.5 text-fault" />
               )}
               {scenario.mode === "code"
-                ? "Sandbox Counterexample Verified"
-                : "Math Counterexample Verified"}
+                ? "Sandbox Counterexample (Deterministic)"
+                : "Math Counterexample (Deterministic)"}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              {result.explanationSufficient ? (
+              {result.explanationRubricMatched ? (
                 <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 text-verified" />
               ) : (
                 <XCircle aria-hidden="true" className="h-3.5 w-3.5 text-fault" />
               )}
-              Principle Transfer
+              Principle Rubric (Heuristic)
             </span>
           </div>
         </div>

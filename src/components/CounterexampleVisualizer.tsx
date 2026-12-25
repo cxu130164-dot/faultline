@@ -92,7 +92,7 @@ export function CounterexampleVisualizer({
   const isMathVerified = counterexample.verificationMethod === "deterministic-math";
 
   return (
-    <section className="rounded-2xl border border-fault-line bg-surface p-5">
+    <section className="rounded-2xl border border-line bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-start gap-2.5">
           <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-fault-line bg-fault-tint text-fault-ink">

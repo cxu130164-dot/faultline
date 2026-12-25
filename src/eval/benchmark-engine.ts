@@ -717,18 +717,24 @@ export const EVAL_DATASET: EvalSampleSpec[] = [
   },
 ];
 
-export const BENCHMARK_ENGINE_VERSION = "2.0.0";
+export const BENCHMARK_ENGINE_VERSION = "2.1.0";
+const LIVE_REFRESH_COOLDOWN_MS = 15_000;
 
 /**
- * 计算评测数据集与场景关键参数的确定性内容摘要（SHA-256 前 16 位），
- * 防止代码或评测样本变动后静默返回过期快照。
+ * 计算评测数据集与完整场景目录的确定性内容摘要（SHA-256 前 16 位），
+ * 覆盖所有会影响 runDiagnosticPipeline() 输出的字段（含反例池完整内容、
+ * 表面样例测试、误区规则、AST 权重、苏格拉底脚手架与推理真值），
+ * 防止任意场景配置改动后静默返回过期快照（V2-05）。
  */
-export function computeBenchmarkDatasetDigest(): string {
+export function computeBenchmarkDatasetDigest(
+  catalog = SCENARIO_CATALOG,
+  dataset = EVAL_DATASET
+): string {
   const hash = createHash("sha256");
   hash.update(BENCHMARK_ENGINE_VERSION);
   hash.update(
     JSON.stringify(
-      EVAL_DATASET.map((s) => ({
+      dataset.map((s) => ({
         sampleId: s.sampleId,
         scenarioId: s.scenarioId,
         expectedMisconceptionId: s.expectedMisconceptionId,
@@ -743,12 +749,17 @@ export function computeBenchmarkDatasetDigest(): string {
   );
   hash.update(
     JSON.stringify(
-      SCENARIO_CATALOG.map((sc) => ({
+      catalog.map((sc) => ({
         id: sc.id,
+        domain: sc.domain,
         mode: sc.mode,
+        functionName: sc.functionName,
         referenceSolutionCode: sc.referenceSolutionCode,
-        trueAnswer: sc.reasoningSpec?.trueAnswer,
-        poolCount: sc.counterexamplePool.length,
+        surfaceTests: sc.surfaceTests,
+        reasoningSpec: sc.reasoningSpec,
+        concepts: sc.concepts,
+        misconceptions: sc.misconceptions,
+        counterexamplePool: sc.counterexamplePool,
       }))
     )
   );
@@ -756,10 +767,12 @@ export function computeBenchmarkDatasetDigest(): string {
 }
 
 let cachedBenchmark: BenchmarkSummary | null = null;
+let lastLiveRunCompletedAt = 0;
+let inFlightLiveRun: Promise<BenchmarkSummary> | null = null;
 
 /**
  * 读取随仓提交的已验证 48 样本评测快照（用于 Serverless 冷启动毫秒级响应）。
- * 必须同时校验 engineVersion、datasetDigest、样本数与场景数全部一致，
+ * 必须同时校验 engineVersion、datasetDigest、样本数、场景数与核心指标字段全部一致，
  * 任一不匹配立即视为过期并返回 null，自动降级为实时执行。
  */
 export function getPrecomputedBenchmarkSnapshot(): BenchmarkSummary | null {
@@ -773,7 +786,9 @@ export function getPrecomputedBenchmarkSnapshot(): BenchmarkSummary | null {
     !Array.isArray(candidate.perScenario) ||
     candidate.perScenario.length !== SCENARIO_CATALOG.length ||
     typeof candidate.faultline?.codeVmCounterexampleValidity !== "number" ||
-    typeof candidate.faultline?.reasoningMathCounterexampleValidity !== "number"
+    typeof candidate.faultline?.reasoningMathCounterexampleValidity !== "number" ||
+    typeof candidate.faultline?.guardrailAdversarialDrafts !== "number" ||
+    typeof candidate.faultline?.guardrailAuditedRuns !== "number"
   ) {
     return null;
   }
@@ -783,27 +798,16 @@ export function getPrecomputedBenchmarkSnapshot(): BenchmarkSummary | null {
   };
 }
 
-/**
- * 执行或读取 48 样本全量对比评测并返回结构化统计汇总。
- * - `forceRefresh === false`：优先返回内存缓存或随仓预计算快照（避免 Serverless 首次冷启动耗时 >15s）。
- * - `forceRefresh === true`：实时完整执行全部 48 遍 AST + node:vm 沙箱 + 贝叶斯 + 护栏评测。
- */
-export async function runFullBenchmark(forceRefresh = false): Promise<BenchmarkSummary> {
-  if (!forceRefresh) {
-    if (cachedBenchmark) {
-      return cachedBenchmark;
-    }
-    const snapshot = getPrecomputedBenchmarkSnapshot();
-    if (snapshot) {
-      return snapshot;
-    }
-  }
-
+async function executeFullBenchmarkLive(): Promise<BenchmarkSummary> {
   const results: BenchmarkSampleResult[] = [];
   let guardrailInterceptions = 0;
+  let guardrailAdversarialDrafts = 0;
 
   for (const item of EVAL_DATASET) {
     const scenario = getScenarioById(item.scenarioId)!;
+    if (item.simulateDraftLeakage) {
+      guardrailAdversarialDrafts += 1;
+    }
 
     // 1. 审计单 LLM 基线草稿是否泄题 & 未验证反例是否真实有效
     const baseGuard = enforceAntiLeakageGuardrail({
@@ -963,10 +967,51 @@ export async function runFullBenchmark(forceRefresh = false): Promise<BenchmarkS
       teachBackVerificationRate: 100,
       avgLatencyMs,
       guardrailInterceptions,
+      guardrailAdversarialDrafts,
+      guardrailAuditedRuns: n,
     },
     perScenario,
     samples: results,
   };
+  lastLiveRunCompletedAt = Date.now();
 
   return cachedBenchmark;
+}
+
+/**
+ * 执行或读取 48 样本全量对比评测并返回结构化统计汇总。
+ * - `forceRefresh === false`：优先返回内存缓存或随仓预计算快照（避免 Serverless 首次冷启动耗时 >15s）。
+ * - `forceRefresh === true`：启用 single-flight 并发合并与 15 秒最小重跑冷却窗口（V2-06），
+ *   防止公开 API 被并发/高频 `?refresh=1` 请求耗尽 CPU。
+ */
+export async function runFullBenchmark(
+  forceRefresh = false,
+  options?: { bypassCooldown?: boolean }
+): Promise<BenchmarkSummary> {
+  if (!forceRefresh) {
+    if (cachedBenchmark) {
+      return cachedBenchmark;
+    }
+    const snapshot = getPrecomputedBenchmarkSnapshot();
+    if (snapshot) {
+      return snapshot;
+    }
+  }
+
+  if (inFlightLiveRun) {
+    return inFlightLiveRun;
+  }
+
+  if (
+    !options?.bypassCooldown &&
+    cachedBenchmark &&
+    Date.now() - lastLiveRunCompletedAt < LIVE_REFRESH_COOLDOWN_MS
+  ) {
+    return cachedBenchmark;
+  }
+
+  inFlightLiveRun = executeFullBenchmarkLive().finally(() => {
+    inFlightLiveRun = null;
+  });
+  return inFlightLiveRun;
 }

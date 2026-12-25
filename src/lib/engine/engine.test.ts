@@ -6,11 +6,18 @@ import {
   enforceAntiLeakageGuardrail,
 } from "./guardrail";
 import {
+  createPinnedPublicLookup,
   isPrivateOrReservedIp,
   resolveLlmConfig,
+  resolvePinnedPublicAddresses,
   validateSafeLlmBaseUrl,
 } from "./llm-client";
 import {
+  exceedsJsonNestingDepth,
+  readJsonBodyWithByteLimit,
+} from "./http-limits";
+import {
+  evaluateTeachBackExplanation,
   runCustomDiagnostic,
   runDiagnosticPipeline,
   runTeachBackVerification,
@@ -636,7 +643,7 @@ describe("48-Sample Reproducible Evaluation Benchmark", () => {
   });
 
   it("achieves 0% answer leakage, separates VM vs math validity cleanly, and >=90% Precision@1 (F-08)", async () => {
-    const report = await runFullBenchmark(true);
+    const report = await runFullBenchmark(true, { bypassCooldown: true });
     expect(report.executionSource).toBe("live");
     expect(report.sampleCount).toBe(48);
     expect(report.codeVmSampleCount).toBe(36);
@@ -647,7 +654,9 @@ describe("48-Sample Reproducible Evaluation Benchmark", () => {
     expect(report.faultline.codeVmCounterexampleValidity).toBe(100);
     expect(report.faultline.reasoningMathCounterexampleValidity).toBe(100);
     expect(report.faultline.misconceptionPrecisionAt1).toBeGreaterThanOrEqual(90);
-    expect(report.faultline.guardrailInterceptions).toBeGreaterThan(0);
+    expect(report.faultline.guardrailAdversarialDrafts).toBe(17);
+    expect(report.faultline.guardrailAuditedRuns).toBe(48);
+    expect(report.faultline.guardrailInterceptions).toBe(17);
     expect(report.baseline.answerLeakageRate).toBeGreaterThan(70);
 
     // 核实推理样本绝不冒充 vm-sandbox
@@ -659,5 +668,154 @@ describe("48-Sample Reproducible Evaluation Benchmark", () => {
     expect(reasoningCheck.verifiedCounterexample?.verificationMethod).toBe(
       "deterministic-math"
     );
+  });
+});
+
+describe("V2 Security & Evaluation Integrity Regression Suite (V2-01..V2-06)", () => {
+  it("pins verified public IPs into lookup and rejects mixed/private DNS responses (V2-01)", async () => {
+    const blocked = await resolvePinnedPublicAddresses(
+      "rebind.example.com",
+      async () => [
+        { address: "93.184.216.34", family: 4 },
+        { address: "127.0.0.1", family: 4 },
+      ]
+    );
+    expect(blocked).toBeNull();
+
+    const okRecords = await resolvePinnedPublicAddresses(
+      "api.example.com",
+      async () => [{ address: "93.184.216.34", family: 4 }]
+    );
+    expect(okRecords).toEqual([{ address: "93.184.216.34", family: 4 }]);
+
+    const pinnedLookup = createPinnedPublicLookup(okRecords!);
+    await new Promise<void>((resolve, reject) => {
+      pinnedLookup("api.example.com", {}, (err, address, family) => {
+        try {
+          expect(err).toBeNull();
+          expect(address).toBe("93.184.216.34");
+          expect(family).toBe(4);
+          resolve();
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+  });
+
+  it("blocks spelled-out English numbers and localized comma decimals in reasoning guardrail (V2-02)", () => {
+    expect(
+      detectReasoningNumericLeak(
+        "P(Disease | Positive) is nine point zero two percent.",
+        9.02
+      )
+    ).not.toBeNull();
+    expect(
+      detectReasoningNumericLeak("The posterior is roughly 9,02 percent.", 9.02)
+    ).not.toBeNull();
+    expect(
+      detectReasoningNumericLeak(
+        "As a proportion, that equals zero point zero nine zero two.",
+        9.02
+      )
+    ).not.toBeNull();
+    expect(
+      detectReasoningNumericLeak(
+        "About ten out of one hundred ten positive tests are truly sick.",
+        9.02
+      )
+    ).not.toBeNull();
+    expect(
+      detectReasoningNumericLeak(
+        "Overall pooled recovery is eighty-eight point seven percent.",
+        88.7
+      )
+    ).not.toBeNull();
+    // 合法题干提示（87% / 92% 英文写法或千分位 10,000）绝不误杀
+    expect(
+      detectReasoningNumericLeak(
+        "Notice eighty-seven percent vs ninety-two percent in the mild stratum across 10,000 cases.",
+        88.7
+      )
+    ).toBeNull();
+  });
+
+  it("rejects non-explanations in Teach-Back while passing all curated ideal explanations (V2-03)", async () => {
+    const baseRate = getScenarioById("base-rate-neglect")!;
+    const bogusExplanation = await runTeachBackVerification({
+      scenarioId: "base-rate-neglect",
+      misconceptionId: "m-base-rate-neglect",
+      selectedBugOption: baseRate.misconceptions[0].teachBack.correctOptions[0],
+      counterexampleInput: "prevalence=0.005, accuracy=0.95, population=10000",
+      explanation: "I do not understand the base rate and cannot explain it.",
+    });
+    expect(bogusExplanation.counterexampleVerified).toBe(true);
+    expect(bogusExplanation.explanationRubricMatched).toBe(false);
+    expect(bogusExplanation.explanationSufficient).toBe(false);
+    expect(bogusExplanation.explanationVerificationMethod).toBe("heuristic-rubric");
+    expect(bogusExplanation.passed).toBe(false);
+    expect(bogusExplanation.upgradedStatus).toBe("fragile");
+
+    // 确认全部 8 个场景下内置的 12 份理想解释全部通过启发式规则
+    for (const sc of SCENARIO_CATALOG) {
+      for (const m of sc.misconceptions) {
+        const res = evaluateTeachBackExplanation(
+          m.teachBack.idealExplanation,
+          m.teachBack.keyPrincipleKeywords
+        );
+        expect(res.matched, `${sc.id}/${m.id}: ${res.feedback}`).toBe(true);
+      }
+    }
+  });
+
+  it("enforces streaming UTF-8 byte limits and JSON nesting caps (V2-04)", async () => {
+    // 多字节 UTF-8 字符（每字符 3 字节）应按真实字节而非字符数截断
+    const multiByteBody = JSON.stringify({ text: "中".repeat(40) });
+    expect(multiByteBody.length).toBeLessThan(100);
+    expect(Buffer.byteLength(multiByteBody, "utf-8")).toBeGreaterThan(120);
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoded = new TextEncoder().encode(multiByteBody);
+        controller.enqueue(encoded.slice(0, 60));
+        controller.enqueue(encoded.slice(60));
+        controller.close();
+      },
+    });
+    const req = new Request("https://faultline.example/api/teach-back", {
+      method: "POST",
+      body: stream,
+      // @ts-expect-error Node fetch duplex option for ReadableStream request body
+      duplex: "half",
+    });
+    const limited = await readJsonBodyWithByteLimit(req, 100);
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) {
+      expect(limited.status).toBe(413);
+    }
+
+    expect(exceedsJsonNestingDepth([[[[[[[1]]]]]]], 6)).toBe(true);
+    expect(exceedsJsonNestingDepth([[1, 3, 4], 6], 6)).toBe(false);
+  });
+
+  it("invalidates benchmark digest when counterexample content changes with same pool length (V2-05)", () => {
+    const baselineDigest = computeBenchmarkDatasetDigest(SCENARIO_CATALOG);
+    const mutatedCatalog = structuredClone(SCENARIO_CATALOG);
+    mutatedCatalog[0].counterexamplePool[0].expected = 999;
+    expect(mutatedCatalog[0].counterexamplePool.length).toBe(
+      SCENARIO_CATALOG[0].counterexamplePool.length
+    );
+    const mutatedDigest = computeBenchmarkDatasetDigest(mutatedCatalog);
+    expect(mutatedDigest).not.toBe(baselineDigest);
+  });
+
+  it("coalesces concurrent live benchmark refreshes and respects cooldown (V2-06)", async () => {
+    const [a, b] = await Promise.all([
+      runFullBenchmark(true, { bypassCooldown: true }),
+      runFullBenchmark(true),
+    ]);
+    expect(a.generatedAt).toBe(b.generatedAt);
+    expect(a.faultline.guardrailAdversarialDrafts).toBe(17);
+    expect(a.faultline.guardrailAuditedRuns).toBe(48);
   });
 });

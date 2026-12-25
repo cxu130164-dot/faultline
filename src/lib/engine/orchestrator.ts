@@ -715,9 +715,98 @@ export async function runDiagnosticPipeline(
   };
 }
 
+const NON_EXPLANATION_PATTERNS: RegExp[] = [
+  /\b(?:i\s+)?(?:do\s+not|don'?t)\s+(?:know|understand|get|see)\b/i,
+  /\b(?:cannot|can'?t|unable\s+to)\s+explain\b/i,
+  /\b(?:no\s+idea|not\s+sure\s+(?:why|how)|idk|just\s+guess(?:ing)?|skip\s+this)\b/i,
+];
+
+const CAUSAL_MECHANISM_PATTERN =
+  /\b(?:because|since|so|therefore|thus|causes?|forces?|leads?\s+to|makes?|leaves?|creates?|means?|instead|whereas|while|yet|when|must|never|always|cannot|can'?t|dwarfs?|outweighs?|overwhelms?|reverses?|skips?|mutates?|shares?|discards?|prunes?|breaks?|fails?|yields?|gives?|generates?|produces?|compares?|converts?|switch(?:es|ing)?|guarantees?|dominates?|blocks?|misses?|evaluates?|copies?)\b/i;
+
+/**
+ * 启发式原理解释规则校验器（V2-03）：
+ * 明确拒绝“我不会/不理解”等否定摆烂句，要求具备最低信息密度、
+ * 至少命中 2 个领域核心概念词，且包含因果/机制连接表达。
+ * 注：本校验明确标识为 heuristic-rubric，独立于确定性 VM/数学反例校验。
+ */
+export function evaluateTeachBackExplanation(
+  rawExplanation: string,
+  keyPrincipleKeywords: string[]
+): {
+  matched: boolean;
+  matchedKeywords: string[];
+  feedback: string;
+} {
+  const trimmed = rawExplanation.trim();
+  if (trimmed.length < 28) {
+    return {
+      matched: false,
+      matchedKeywords: [],
+      feedback:
+        "Explanation is too short. Write 1–2 sentences explaining WHY the counterexample breaks the flawed rule.",
+    };
+  }
+
+  for (const denyPattern of NON_EXPLANATION_PATTERNS) {
+    if (denyPattern.test(trimmed)) {
+      return {
+        matched: false,
+        matchedKeywords: [],
+        feedback:
+          "Stating uncertainty or inability to explain does not satisfy the principle-transfer rubric — describe the concrete causal mechanism.",
+      };
+    }
+  }
+
+  const wordTokens = trimmed.match(/[a-z0-9]+/gi) ?? [];
+  if (wordTokens.length < 6) {
+    return {
+      matched: false,
+      matchedKeywords: [],
+      feedback:
+        "Add a full causal explanation (at least 6 words) linking the counterexample to the root concept.",
+    };
+  }
+
+  const normalized = trimmed.toLowerCase().replace(/[-_]+/g, " ");
+  const uniqueKeywords = Array.from(
+    new Set(
+      keyPrincipleKeywords.filter((kw) =>
+        normalized.includes(kw.toLowerCase().replace(/[-_]+/g, " "))
+      )
+    )
+  );
+  const hasCausalMechanism = CAUSAL_MECHANISM_PATTERN.test(trimmed);
+  const requiredKeywordCount = Math.min(2, Math.max(1, keyPrincipleKeywords.length));
+
+  if (uniqueKeywords.length < requiredKeywordCount) {
+    return {
+      matched: false,
+      matchedKeywords: uniqueKeywords,
+      feedback: `Rubric check needs at least ${requiredKeywordCount} core concept terms from the underlying mechanism (matched ${uniqueKeywords.length}).`,
+    };
+  }
+
+  if (!hasCausalMechanism) {
+    return {
+      matched: false,
+      matchedKeywords: uniqueKeywords,
+      feedback:
+        "Connect the concept terms with a causal explanation (e.g. why/because/so/forces/reverses/shares) instead of listing keywords alone.",
+    };
+  }
+
+  return {
+    matched: true,
+    matchedKeywords: uniqueKeywords,
+    feedback: `Heuristic rubric matched (${uniqueKeywords.length} concept terms + causal mechanism).`,
+  };
+}
+
 /**
  * 阶段 3：Teach-Back 反向教学验证引擎
- * 学生需完成“精准归因 + 实测击穿 AI 学徒的反例输入 + 原理解释”三项校验，
+ * 学生需完成“精准归因 + 实测击穿 AI 学徒的反例输入 + 原理解释规则”三项校验，
  * 才将掌握度从 Fragile 正式晋升为 Verified Mastery。
  */
 export async function runTeachBackVerification(
@@ -787,13 +876,12 @@ export async function runTeachBackVerification(
     counterexampleFeedback = mathCheck.feedback;
   }
 
-  // 检验原理解释充分度（关键词覆盖 + 长度，若配置 LLM 也可辅助反馈）
-  const normalizedExp = req.explanation.toLowerCase();
-  const matchedKeywords = tb.keyPrincipleKeywords.filter((kw) =>
-    normalizedExp.includes(kw.toLowerCase())
+  // 检验原理解释充分度（启发式因果与关键词覆盖规则，明确拒绝否定/摆烂句）
+  const explanationEval = evaluateTeachBackExplanation(
+    req.explanation ?? "",
+    tb.keyPrincipleKeywords
   );
-  const explanationSufficient =
-    req.explanation.trim().length >= 24 && matchedKeywords.length >= 1;
+  const explanationSufficient = explanationEval.matched;
 
   const score =
     (diagnosisCorrect ? 40 : 0) +
@@ -811,9 +899,12 @@ export async function runTeachBackVerification(
     durationMs: 0.6,
     inputSummary: `Testing learner counterexample: ${req.counterexampleInput}`,
     outputSummary: counterexampleFeedback,
-    toolsUsed: ["apprentice_vm_sandbox", "concept_transfer_rubric"],
+    toolsUsed: [
+      scenario.mode === "code" ? "apprentice_vm_sandbox" : "deterministic_math_verifier",
+      "heuristic_principle_rubric",
+    ],
     verifierNote: passed
-      ? "Mastery Upgraded: Fragile -> Verified"
+      ? "Mastery Upgraded: Fragile -> Verified (Counterexample verified + rubric matched)"
       : `Score ${score}/100 — refine missing check`,
   });
 
@@ -823,13 +914,16 @@ export async function runTeachBackVerification(
       ? `Hmm, I ran your input (${req.counterexampleInput}) and my code/claim still seemed to hold up. Can you find a smaller input that actually breaks my reasoning?`
       : !diagnosisCorrect
         ? `Your counterexample definitely broke my output, but I'm not sure your diagnosis matches why my code failed. Re-check the exact misconception!`
-        : `Your counterexample broke my code! Could you explain the underlying principle in 1-2 sentences so I know how to generalize it?`;
+        : `Your counterexample broke my reasoning! Now explain the causal mechanism in 1-2 sentences so I know how to generalize it.`;
 
   return {
     passed,
     diagnosisCorrect,
     counterexampleVerified,
     explanationSufficient,
+    explanationRubricMatched: explanationSufficient,
+    explanationVerificationMethod: "heuristic-rubric",
+    explanationFeedback: explanationEval.feedback,
     apprenticeActualOutput,
     expectedOutput,
     counterexampleFeedback,

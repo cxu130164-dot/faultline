@@ -391,7 +391,11 @@ export interface TeachBackResponse {
   passed: boolean;
   diagnosisCorrect: boolean;
   counterexampleVerified: boolean;
+  /** 启发式原理解释规则是否通过（明确区分于确定性反例校验，不虚标为语义级证明） */
   explanationSufficient: boolean;
+  explanationRubricMatched: boolean;
+  explanationVerificationMethod: "heuristic-rubric";
+  explanationFeedback: string;
   apprenticeActualOutput?: unknown;
   expectedOutput?: unknown;
   counterexampleFeedback: string;
@@ -469,6 +473,10 @@ export interface BenchmarkSummary {
     teachBackVerificationRate: number;
     avgLatencyMs: number;
     guardrailInterceptions: number;
+    /** 评测集中实际注入对抗剧透草稿的样本总数，用于真实呈现拦截率分母 */
+    guardrailAdversarialDrafts: number;
+    /** 评测中经过护栏审计的总诊断运行次数 */
+    guardrailAuditedRuns: number;
   };
   perScenario: {
     scenarioId: string;

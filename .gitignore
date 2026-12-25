@@ -20,7 +20,6 @@ pnpm-debug.log*
 # local env files
 .env
 .env*.local
-live-eval-report.json
 
 # typescript
 *.tsbuildinfo

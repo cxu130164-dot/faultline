@@ -4,13 +4,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   BarChart3,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Code2,
+  Compass,
   Download,
   FlaskConical,
+  GraduationCap,
   KeyRound,
   Link2,
   Play,
@@ -44,6 +47,7 @@ import {
 import { TeachBackPanel } from "./TeachBackPanel";
 
 type ActiveTab = FaultLineTab;
+type InspectorTab = "counterexample" | "coach" | "teachback";
 
 const DOMAIN_LABEL: Record<PublicScenarioSpec["domain"], string> = {
   algorithms: "Algorithms",
@@ -58,6 +62,7 @@ interface FaultLineAppProps {
 
 export function FaultLineApp({ scenarios }: FaultLineAppProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("sandbox");
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("counterexample");
   const [scenarioId, setScenarioId] = useState<string>(scenarios[0].id);
   const [showAllScenarios, setShowAllScenarios] = useState<boolean>(false);
 
@@ -232,6 +237,10 @@ export function FaultLineApp({ scenarios }: FaultLineAppProps) {
           ]);
         } else {
           setDiagnosis(data);
+          // 若主动模拟泄题触发护栏拦截，直接切到 Coach & Graph 面板呈现拦截证据
+          if (overrides?.simulateLeakOverride ?? simulateLeak) {
+            setInspectorTab("coach");
+          }
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -292,6 +301,7 @@ export function FaultLineApp({ scenarios }: FaultLineAppProps) {
     followUpAbortRef.current = null;
     sessionVersionRef.current += 1;
     setScenarioId(next.id);
+    setInspectorTab("counterexample");
     setScaffoldLevel(1);
     setSimulateLeak(false);
     setDialogueTurns([]);
@@ -618,7 +628,7 @@ export function FaultLineApp({ scenarios }: FaultLineAppProps) {
                           />
                         )}
                       </div>
-                      <p className="mt-1.5 line-clamp-1 text-sm font-semibold text-ink">
+                      <p className="mt-1.5 text-[13px] font-semibold leading-snug text-ink">
                         {item.title}
                       </p>
                     </button>
@@ -705,7 +715,7 @@ export function FaultLineApp({ scenarios }: FaultLineAppProps) {
                         </label>
                         <textarea
                           id="student-code-editor"
-                          rows={11}
+                          rows={10}
                           value={code}
                           onChange={(e) => setCode(e.target.value)}
                           spellCheck={false}
@@ -954,51 +964,169 @@ export function FaultLineApp({ scenarios }: FaultLineAppProps) {
                     </div>
                   )}
                 </section>
-
-                {/* Stage 3: Teach-Back 反向验证面板 */}
-                <TeachBackPanel
-                  scenario={scenario}
-                  misconception={activeMisconception}
-                  unlocked={Boolean(diagnosis?.readyForTeachBack)}
-                  llmConfig={llmConfig.apiKey?.trim() ? llmConfig : undefined}
-                  onVerified={(misId) => {
-                    setVerifiedMisconceptions((prev) => {
-                      const list = prev[scenario.id] ?? [];
-                      if (list.includes(misId)) return prev;
-                      return { ...prev, [scenario.id]: [...list, misId] };
-                    });
-                  }}
-                />
               </div>
 
-              {/* 右栏：反例击穿 + 交互式贝叶斯误区图谱 + Socratic & 4-Agent Inspector */}
-              <div className="space-y-5 lg:col-span-6">
+              {/* 右栏：3-Step 分段引导工作台（收拢首屏高度，告别长卷瀑布流堆砌） */}
+              <div className="space-y-4 lg:col-span-6">
                 {diagnosis ? (
                   <>
-                    <CounterexampleVisualizer
-                      counterexample={diagnosis.verifiedCounterexample}
-                      allVerifiedPass={diagnosis.allVerifiedPass}
-                    />
+                    <div
+                      role="tablist"
+                      aria-label="Diagnostic workbench stages"
+                      className="grid grid-cols-3 gap-1.5 rounded-2xl border border-line bg-inset p-1.5"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={inspectorTab === "counterexample"}
+                        onClick={() => setInspectorTab("counterexample")}
+                        className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+                          inspectorTab === "counterexample"
+                            ? "border border-brand-line bg-brand-tint text-brand-ink"
+                            : "border border-transparent text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        <span className="font-mono text-xs opacity-75">01</span>
+                        <span className="truncate">Counterexample</span>
+                      </button>
 
-                    {enhancedGraph && <BayesianGraphCanvas graph={enhancedGraph} />}
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={inspectorTab === "coach"}
+                        onClick={() => setInspectorTab("coach")}
+                        className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+                          inspectorTab === "coach"
+                            ? "border border-brand-line bg-brand-tint text-brand-ink"
+                            : "border border-transparent text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        <span className="font-mono text-xs opacity-75">02</span>
+                        <span className="truncate">Coach &amp; Graph</span>
+                        {diagnosis.guardrail.leakageDetected && (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-fault" />
+                        )}
+                      </button>
 
-                    <MultiAgentInspector
-                      socraticMessage={diagnosis.socraticMessage}
-                      guardrail={diagnosis.guardrail}
-                      agentTrace={diagnosis.agentTrace}
-                      scaffoldLevel={scaffoldLevel}
-                      totalDurationMs={diagnosis.totalDurationMs}
-                      dialogueTurns={dialogueTurns}
-                      askingFollowUp={askingFollowUp}
-                      followUpError={followUpError}
-                      onAskFollowUp={(q) => {
-                        void runDiagnosis({ followUpOverride: q });
-                      }}
-                      onChangeScaffold={(lvl) => {
-                        setScaffoldLevel(lvl);
-                        void runDiagnosis({ scaffoldOverride: lvl });
-                      }}
-                    />
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={inspectorTab === "teachback"}
+                        onClick={() => setInspectorTab("teachback")}
+                        className={`flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+                          inspectorTab === "teachback"
+                            ? "border border-brand-line bg-brand-tint text-brand-ink"
+                            : "border border-transparent text-ink-muted hover:text-ink"
+                        }`}
+                      >
+                        <span className="font-mono text-xs opacity-75">03</span>
+                        <span className="truncate">Teach-Back</span>
+                        {(verifiedMisconceptions[scenario.id]?.length ?? 0) > 0 ? (
+                          <CheckCircle2
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 text-verified"
+                          />
+                        ) : diagnosis.readyForTeachBack ? (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-pending" />
+                        ) : null}
+                      </button>
+                    </div>
+
+                    {inspectorTab === "counterexample" && (
+                      <div className="space-y-4">
+                        <CounterexampleVisualizer
+                          counterexample={diagnosis.verifiedCounterexample}
+                          allVerifiedPass={diagnosis.allVerifiedPass}
+                        />
+
+                        {/* 首屏精炼苏格拉底引导卡（直给 L1 问题与下一步入口，兼顾一屏呼吸感） */}
+                        <section className="rounded-2xl border border-line bg-surface p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Compass
+                                aria-hidden="true"
+                                className="h-4 w-4 shrink-0 text-brand"
+                              />
+                              <span className="text-xs font-semibold uppercase tracking-wide text-brand-ink">
+                                Socratic Guidance · L{scaffoldLevel}
+                              </span>
+                            </div>
+                            <span className="font-mono text-xs text-ink-muted">
+                              4-Agent · {diagnosis.totalDurationMs}ms
+                            </span>
+                          </div>
+                          <p className="mt-2 text-[13px] leading-relaxed text-ink">
+                            {diagnosis.socraticMessage}
+                          </p>
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setInspectorTab("coach")}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-inset px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:border-brand hover:text-brand-ink"
+                            >
+                              <span>Ask Socratic Coach &amp; Inspect Bayesian Graph</span>
+                              <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setInspectorTab("teachback")}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                diagnosis.readyForTeachBack
+                                  ? "border-verified-line bg-verified-tint text-verified-ink hover:border-verified"
+                                  : "border-line-strong bg-inset text-ink-secondary hover:border-line-strong hover:text-ink"
+                              }`}
+                            >
+                              <GraduationCap aria-hidden="true" className="h-3.5 w-3.5" />
+                              <span>
+                                {diagnosis.readyForTeachBack
+                                  ? "Proceed to Stage 3 Teach-Back"
+                                  : "Preview Stage 3 Teach-Back"}
+                              </span>
+                            </button>
+                          </div>
+                        </section>
+                      </div>
+                    )}
+
+                    {inspectorTab === "coach" && (
+                      <div className="space-y-4">
+                        <MultiAgentInspector
+                          socraticMessage={diagnosis.socraticMessage}
+                          guardrail={diagnosis.guardrail}
+                          agentTrace={diagnosis.agentTrace}
+                          scaffoldLevel={scaffoldLevel}
+                          totalDurationMs={diagnosis.totalDurationMs}
+                          dialogueTurns={dialogueTurns}
+                          askingFollowUp={askingFollowUp}
+                          followUpError={followUpError}
+                          onAskFollowUp={(q) => {
+                            void runDiagnosis({ followUpOverride: q });
+                          }}
+                          onChangeScaffold={(lvl) => {
+                            setScaffoldLevel(lvl);
+                            void runDiagnosis({ scaffoldOverride: lvl });
+                          }}
+                        />
+
+                        {enhancedGraph && <BayesianGraphCanvas graph={enhancedGraph} />}
+                      </div>
+                    )}
+
+                    {inspectorTab === "teachback" && (
+                      <TeachBackPanel
+                        scenario={scenario}
+                        misconception={activeMisconception}
+                        unlocked={Boolean(diagnosis?.readyForTeachBack)}
+                        llmConfig={llmConfig.apiKey?.trim() ? llmConfig : undefined}
+                        onVerified={(misId) => {
+                          setVerifiedMisconceptions((prev) => {
+                            const list = prev[scenario.id] ?? [];
+                            if (list.includes(misId)) return prev;
+                            return { ...prev, [scenario.id]: [...list, misId] };
+                          });
+                        }}
+                      />
+                    )}
                   </>
                 ) : diagnosisError ? (
                   <div className="rounded-2xl border border-fault-line bg-fault-tint p-8 text-center">
