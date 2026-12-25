@@ -81,6 +81,14 @@ export function analyzeCodeAst(
   let hasNegativeGuard = false;
   let hasHalvingCall = false;
   let halvingLine = 1;
+  let hasFloatAccumulation = false;
+  let hasDirectFloatEquality = false;
+  let floatEqualityLine = 1;
+  let hasFloatToleranceOrScaling = false;
+  let hasVarInForLoop = false;
+  let varForLine = 1;
+  let hasClosureCapturingVar = false;
+  let closureCaptureLine = 1;
 
   const detectedNames = new Set<string>();
 
@@ -172,6 +180,72 @@ export function analyzeCodeAst(
       }
     }
 
+    // 检测 for 循环中的 var 声明以及被循环内闭包捕获的共享函数级绑定
+    if (node.type === "ForStatement") {
+      const forVarNames = new Set<string>();
+      const initNode = node.init as GenericNode | null;
+      if (initNode && initNode.type === "VariableDeclaration" && initNode.kind === "var") {
+        const decls = (initNode.declarations as GenericNode[] | undefined) ?? [];
+        for (const d of decls) {
+          const id = d.id as { name?: string } | null;
+          if (id?.name) forVarNames.add(id.name);
+        }
+        if (forVarNames.size > 0) {
+          hasVarInForLoop = true;
+          varForLine = initNode.loc?.start.line ?? node.loc?.start.line ?? 1;
+        }
+      }
+      // 同时收集循环体内的 var 声明（var 存在函数级提升，循环每轮共享同一个槽）
+      walkAst(node.body, (inner) => {
+        if (inner.type === "VariableDeclaration" && inner.kind === "var") {
+          const decls = (inner.declarations as GenericNode[] | undefined) ?? [];
+          for (const d of decls) {
+            const id = d.id as { name?: string } | null;
+            if (id?.name) {
+              forVarNames.add(id.name);
+              if (!hasVarInForLoop) {
+                hasVarInForLoop = true;
+                varForLine = inner.loc?.start.line ?? node.loc?.start.line ?? 1;
+              }
+            }
+          }
+        }
+      });
+
+      if (forVarNames.size > 0) {
+        walkAst(node.body, (inner) => {
+          if (
+            inner.type === "ArrowFunctionExpression" ||
+            inner.type === "FunctionExpression" ||
+            inner.type === "FunctionDeclaration"
+          ) {
+            const paramNames = new Set<string>();
+            const params = (inner.params as GenericNode[] | undefined) ?? [];
+            for (const p of params) {
+              if (p.type === "Identifier" && typeof p.name === "string") {
+                paramNames.add(p.name);
+              }
+            }
+            let captured = false;
+            walkAst(inner.body, (fnNode) => {
+              if (
+                fnNode.type === "Identifier" &&
+                typeof fnNode.name === "string" &&
+                forVarNames.has(fnNode.name) &&
+                !paramNames.has(fnNode.name)
+              ) {
+                captured = true;
+              }
+            });
+            if (captured) {
+              hasClosureCapturingVar = true;
+              closureCaptureLine = inner.loc?.start.line ?? varForLine;
+            }
+          }
+        });
+      }
+    }
+
     // 检测递归调用 & 二分减半递归
     if (node.type === "CallExpression") {
       const callee = node.callee as GenericNode | null;
@@ -200,6 +274,13 @@ export function analyzeCodeAst(
             sortLine = node.loc?.start.line ?? 1;
           }
         }
+        // 检测 `.reduce(...)` 累加以及 `Math.abs` / `Math.round` / `.toFixed` 浮点容差与整数缩放
+        if (prop?.name === "reduce") {
+          hasFloatAccumulation = true;
+        }
+        if (prop?.name === "abs" || prop?.name === "round" || prop?.name === "toFixed") {
+          hasFloatToleranceOrScaling = true;
+        }
         // 检测 `.fill(Array(...))` / `.fill([...])` / `.fill(row)` 浅拷贝引用陷阱
         if (prop?.name === "fill") {
           const args = (node.arguments as GenericNode[] | undefined) ?? [];
@@ -227,6 +308,44 @@ export function analyzeCodeAst(
               fillContainerLine = node.loc?.start.line ?? 1;
             }
           }
+        }
+      }
+    }
+
+    // 检测浮点累加赋值 `total += p` / `sum += x`
+    if (node.type === "AssignmentExpression" && node.operator === "+=") {
+      const leftTxt = code.slice(
+        ((node.left as GenericNode | null)?.start as number | undefined) ?? 0,
+        ((node.left as GenericNode | null)?.end as number | undefined) ?? 0
+      );
+      if (/total|sum|acc|price|cost|spent|val|amount/i.test(leftTxt)) {
+        hasFloatAccumulation = true;
+      }
+    }
+
+    // 检测 Number.EPSILON 容差常量
+    if (node.type === "Identifier" && node.name === "EPSILON") {
+      hasFloatToleranceOrScaling = true;
+    }
+
+    // 检测直接等值比较 `total === budget`（排除与 0/null/undefined 字面量比较）
+    if (
+      node.type === "BinaryExpression" &&
+      (node.operator === "===" || node.operator === "==")
+    ) {
+      const left = node.left as GenericNode | null;
+      const right = node.right as GenericNode | null;
+      const isZeroOrNullish = (n: GenericNode | null) =>
+        Boolean(
+          n &&
+            ((n.type === "Literal" && (n.value === 0 || n.value === null)) ||
+              (n.type === "Identifier" && (n.name === "undefined" || n.name === "Infinity")))
+        );
+      if (!isZeroOrNullish(left) && !isZeroOrNullish(right)) {
+        const exprTxt = code.slice(node.start ?? 0, node.end ?? 0);
+        if (/total|sum|acc|price|cost|spent|budget|reduce|\+/i.test(exprTxt)) {
+          hasDirectFloatEquality = true;
+          floatEqualityLine = node.loc?.start.line ?? 1;
         }
       }
     }
@@ -340,6 +459,43 @@ export function analyzeCodeAst(
       line: halvingLine,
       snippet: getLineSnippet(code, halvingLine),
       confidence: 0.91,
+    });
+  }
+
+  if (hasFloatAccumulation && hasDirectFloatEquality && !hasFloatToleranceOrScaling) {
+    signals.push({
+      signalId: "float_direct_strict_equality",
+      label: "Direct `===` comparison on accumulated IEEE-754 floating-point total",
+      line: floatEqualityLine,
+      snippet: getLineSnippet(code, floatEqualityLine),
+      confidence: 0.97,
+    });
+    signals.push({
+      signalId: "no_epsilon_or_integer_scaling",
+      label: "No epsilon tolerance (`Math.abs(a - b) < eps`) or integer-cent scaling detected",
+      line: floatEqualityLine,
+      snippet: getLineSnippet(code, floatEqualityLine),
+      confidence: 0.93,
+    });
+  }
+
+  if (hasVarInForLoop) {
+    signals.push({
+      signalId: "var_in_for_loop_header",
+      label: "Function-scoped `var` binding declared inside loop",
+      line: varForLine,
+      snippet: getLineSnippet(code, varForLine),
+      confidence: 0.94,
+    });
+  }
+
+  if (hasClosureCapturingVar) {
+    signals.push({
+      signalId: "closure_captures_loop_var",
+      label: "Deferred closure captures shared function-scoped `var` binding across iterations",
+      line: closureCaptureLine,
+      snippet: getLineSnippet(code, closureCaptureLine),
+      confidence: 0.98,
     });
   }
 

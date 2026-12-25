@@ -30,7 +30,7 @@ In the generative AI era, obtaining a **correct final answer** has become practi
 
 ### Stage 2 — Confront Without Spoiling (Sandbox-Verified Counterexamples + Anti-Leakage Guardrail)
 - **Zero Hallucinated Counterexamples**: An Adversarial Counterexample Agent proposes boundary cases and runs them differentially against a hidden reference oracle inside a 120 ms timeout-isolated sandbox. Non-diverging inputs are automatically rejected, guaranteeing that the counterexample shown to the student is **100% verified and minimal**.
-- **Domain-Tailored Visual Conflict**: Instead of raw console diffs, FaultLine renders cognitive conflict visually — greedy vs. optimal coin stacks, binary search `L/M/R` pointer traces, shared heap reference grids, 10,000-person natural-frequency matrices, and Simpson's subgroup bars.
+- **Domain-Tailored Visual Conflict & Step-by-Step Trace**: Instead of raw console diffs, FaultLine renders cognitive conflict visually — greedy vs. optimal coin stacks, binary search `L/M/R` pointer traces, shared heap reference grids, IEEE-754 binary64 drift step tables, hoisted `var` vs. `let` closure scope diagrams, 10,000-person natural-frequency matrices, and Simpson's subgroup bars — paired with an interactive **Step-by-Step Counterexample Trace** debugger and one-click **Markdown/JSON Diagnostic Report** export.
 - **Hard Anti-Leakage Socratic Guardrail**: Every Socratic hint (deterministic or optional BYOK LLM) passes through a deterministic auditor checking code-block spoilers, direct numeric reveals, and reference-solution token Jaccard overlap (`>= 34%`). Leaky drafts are intercepted and rewritten to safe 3-level scaffolds (`L1 Observe` -> `L2 Confront` -> `L3 Scaffold`).
 
 ### Stage 3 — Reconstruct & Verify Transfer (Teach-Back to an AI Apprentice)
@@ -41,15 +41,15 @@ In the generative AI era, obtaining a **correct final answer** has become practi
 
 ## 3. Depth of Evaluation & Empirical Results (20% Focus)
 
-To move beyond anecdotal demos, FaultLine ships with an automated, reproducible **36-sample Evaluation Harness** (`npm run eval`, also inspectable live inside the web app's **Evaluation** tab) spanning 6 cross-disciplinary scenarios across 4 domains (`Algorithms`, `Programming Models`, `Probability`, `Causal Data`):
+To move beyond anecdotal demos, FaultLine ships with an automated, reproducible **48-sample Evaluation Harness** (`npm run eval`, also inspectable live inside the web app's **Evaluation** tab) spanning 8 cross-disciplinary scenarios across 4 domains (`Algorithms`, `Programming Models`, `Probability`, `Causal Data`), plus an optional live-model comparative script (`npm run eval:live`) for auditing any OpenAI-compatible LLM against the same anti-leakage guardrail:
 
 | Evaluation Dimension | Single-LLM Baseline | FaultLine (4-Agent + Verifiers) | Interpretation |
 |---|---|---|---|
-| **Answer Leakage Rate** *(lower is better)* | 86.1% | **0.0%** | Deterministic guardrail eliminates direct solution handouts |
+| **Answer Leakage Rate** *(lower is better)* | 81.3% | **0.0%** | Deterministic guardrail eliminates direct solution handouts |
 | **Misconception Precision@1** | N/A *(unstructured chat)* | **100.0%** | AST + sandbox fingerprints reliably pinpoint the top fault |
 | **Verified Counterexample Validity** | 50.0% | **100.0%** | Differential VM execution filters out non-failing inputs |
-| **Spoiler Draft Interceptions** | 0 | **13 / 13 blocked** | Every injected leaky coach draft was caught and rewritten |
-| **Average Pipeline Latency** | — | **4.57 ms** | Instantaneous feedback even without external API calls |
+| **Spoiler Draft Interceptions** | 0 | **17 / 17 blocked** | Every injected leaky coach draft was caught and rewritten |
+| **Average Pipeline Latency** | — | **4.45 ms** | Instantaneous feedback even without external API calls |
 
 ### Limitations & Honest Error Analysis
 1. **Novel Unmodeled Misconceptions**: In the curated scenarios, Bayesian Precision@1 benefits from pre-authored misconception priors and AST rules. For arbitrary unknown misconceptions in free-form code, FaultLine currently relies on the **Custom Code Lab**'s differential sandbox + optional LLM synthesis, where structured prior tracking is not yet auto-generated.
@@ -68,4 +68,4 @@ To move beyond anecdotal demos, FaultLine ships with an automated, reproducible 
 
 ## 5. AI Usage Disclosure
 
-Per ConstructEd 2026 guidelines, we openly disclose that AI coding assistants (Antigravity / Gemini) were used to accelerate TypeScript scaffolding, UI component development, test drafting, and documentation refinement, while all core diagnostic algorithms (Acorn AST analysis, isolated VM differential verification, Bayesian posterior updates, anti-leakage auditing, and the 36-sample benchmark) were verified through automated tests (`npm test`, `npm run eval`, `npm run build`).
+Per ConstructEd 2026 guidelines, we openly disclose that AI coding assistants (Antigravity / Gemini) were used to accelerate TypeScript scaffolding, UI component development, test drafting, and documentation refinement, while all core diagnostic algorithms (Acorn AST analysis, isolated VM differential verification, Bayesian posterior updates, anti-leakage auditing, report export, and the 48-sample benchmark) were verified through automated CI checks (`npm run typecheck`, `npm test`, `npm run eval`, `npm run build`).

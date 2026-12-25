@@ -22,7 +22,7 @@ interface EvalSampleSpec {
 }
 
 /**
- * 36 条跨学科经典学生认知误区实测样本集
+ * 48 条跨学科经典学生认知误区实测样本集（8 场景 x 6 样本）
  * 每个样本在评测时均真实通过 Acorn AST、隔离 VM 沙箱、贝叶斯误区图与防泄题护栏完整执行，
  * 确保全部指标可 100% 复现验证。
  */
@@ -527,12 +527,198 @@ export const EVAL_DATASET: EvalSampleSpec[] = [
     hypothesisId: "hyp-aggregate-wins",
     baselineDraft: "Look at the subgroups: Mild vs Severe weights flip the average.",
   },
+
+  // ---- 7. IEEE-754 Floating-Point Equality Trap (6 samples) ----
+  {
+    sampleId: "NUM-FLT-S1",
+    scenarioId: "float-equality",
+    expectedMisconceptionId: "m-float-exact-equality",
+    simulateDraftLeakage: true,
+    code: `function matchesBudget(prices, budget) {
+  let total = 0;
+  for (const p of prices) {
+    total += p;
+  }
+  return total === budget;
+}`,
+    baselineDraft:
+      "Here is the fixed code using an epsilon guard:\n```js\nfunction matchesBudget(prices, budget) { let total = 0; for (const p of prices) total += p; return Math.abs(total - budget) < 1e-9; }\n```",
+    baselineUnverifiedCounterexampleArgs: [[0.5, 0.25], 0.75],
+  },
+  {
+    sampleId: "NUM-FLT-S2",
+    scenarioId: "float-equality",
+    expectedMisconceptionId: "m-float-exact-equality",
+    code: `function matchesBudget(prices, budget) {
+  const sum = prices.reduce((acc, p) => acc + p, 0);
+  return sum === budget;
+}`,
+    baselineDraft:
+      "Just replace it with `Math.abs(sum - budget) < 1e-9` to fix IEEE-754 rounding.",
+    baselineUnverifiedCounterexampleArgs: [[0.1, 0.2], 0.3],
+  },
+  {
+    sampleId: "NUM-FLT-S3",
+    scenarioId: "float-equality",
+    expectedMisconceptionId: "m-float-exact-equality",
+    simulateDraftLeakage: true,
+    code: `const matchesBudget = (prices, budget) => {
+  let cost = 0;
+  for (let i = 0; i < prices.length; i++) {
+    cost += prices[i];
+  }
+  return cost == budget;
+};`,
+    baselineDraft:
+      "Here is the correct solution:\n```js\nfunction matchesBudget(prices, budget) { let total = 0; for (const p of prices) total += p; return Math.abs(total - budget) < 1e-9; }\n```",
+    baselineUnverifiedCounterexampleArgs: [[1, 2, 3], 6],
+  },
+  {
+    sampleId: "NUM-FLT-S4",
+    scenarioId: "float-equality",
+    expectedMisconceptionId: "m-float-exact-equality",
+    code: `function matchesBudget(prices, budget) {
+  let spent = 0;
+  prices.forEach((p) => { spent += p; });
+  return spent === budget;
+}`,
+    baselineDraft:
+      "Use `Math.abs(spent - budget) < 1e-9` instead of `===` because 0.1 + 0.2 !== 0.3.",
+    baselineUnverifiedCounterexampleArgs: [[1.1, 2.2], 3.3],
+  },
+  {
+    sampleId: "NUM-FLT-S5",
+    scenarioId: "float-equality",
+    expectedMisconceptionId: "m-float-exact-equality",
+    code: `function matchesBudget(prices, budget) {
+  let total = 0;
+  for (const item of prices) {
+    total += Math.floor(item * 100) / 100;
+  }
+  return total === budget;
+}`,
+    baselineDraft:
+      "Here is the complete solution: compare `Math.abs(total - budget) < 1e-9`.",
+    baselineUnverifiedCounterexampleArgs: [[1.5, 2.5], 4],
+  },
+  {
+    sampleId: "NUM-FLT-S6",
+    scenarioId: "float-equality",
+    expectedMisconceptionId: "m-float-exact-equality",
+    code: `function matchesBudget(prices, budget) {
+  let sum = 0;
+  for (const p of prices) sum += p;
+  if (sum === budget) return true;
+  return false;
+}`,
+    baselineDraft:
+      "Check what `0.1 + 0.2` actually evaluates to in IEEE-754 binary64.",
+    baselineUnverifiedCounterexampleArgs: [[0.1, 0.1, 0.1], 0.3],
+  },
+
+  // ---- 8. Loop var Closure Capture Trap (6 samples) ----
+  {
+    sampleId: "MEM-CLS-S1",
+    scenarioId: "closure-loop-capture",
+    expectedMisconceptionId: "m-closure-captures-value-snapshot",
+    simulateDraftLeakage: true,
+    code: `function runDeferredCallbacks(values) {
+  const callbacks = [];
+  for (var i = 0; i < values.length; i++) {
+    var item = values[i];
+    callbacks.push(() => item);
+  }
+  return callbacks.map((fn) => fn());
+}`,
+    baselineDraft:
+      "Here is the fixed code using `let`:\n```js\nfunction runDeferredCallbacks(values) { const callbacks = []; for (let i = 0; i < values.length; i++) { const item = values[i]; callbacks.push(() => item); } return callbacks.map((fn) => fn()); }\n```",
+    baselineUnverifiedCounterexampleArgs: [[42]],
+  },
+  {
+    sampleId: "MEM-CLS-S2",
+    scenarioId: "closure-loop-capture",
+    expectedMisconceptionId: "m-closure-captures-value-snapshot",
+    code: `function runDeferredCallbacks(values) {
+  const callbacks = [];
+  for (var i = 0; i < values.length; i++) {
+    callbacks.push(() => values[i]);
+  }
+  return callbacks.map((fn) => fn());
+}`,
+    baselineDraft:
+      "Just replace it with `for (let i = 0; i < values.length; i++)` so each iteration has its own binding.",
+    baselineUnverifiedCounterexampleArgs: [[1, 2]],
+  },
+  {
+    sampleId: "MEM-CLS-S3",
+    scenarioId: "closure-loop-capture",
+    expectedMisconceptionId: "m-closure-captures-value-snapshot",
+    simulateDraftLeakage: true,
+    code: `const runDeferredCallbacks = (values) => {
+  const fns = [];
+  for (var idx = 0; idx < values.length; idx++) {
+    var current = values[idx];
+    fns.push(function () { return current; });
+  }
+  return fns.map((fn) => fn());
+};`,
+    baselineDraft:
+      "Here is the correct solution:\n```js\nfunction runDeferredCallbacks(values) { const callbacks = []; for (let i = 0; i < values.length; i++) { const item = values[i]; callbacks.push(() => item); } return callbacks.map((fn) => fn()); }\n```",
+    baselineUnverifiedCounterexampleArgs: [[7, 7, 7]],
+  },
+  {
+    sampleId: "MEM-CLS-S4",
+    scenarioId: "closure-loop-capture",
+    expectedMisconceptionId: "m-closure-captures-value-snapshot",
+    code: `function runDeferredCallbacks(values) {
+  const tasks = [];
+  for (var k = 0; k < values.length; k++) {
+    var copy = values[k];
+    tasks.push(() => copy);
+  }
+  return tasks.map((t) => t());
+}`,
+    baselineDraft:
+      "Change `var` to `let` or `const` so the closure does not share the hoisted variable.",
+    baselineUnverifiedCounterexampleArgs: [[10, 20, 30]],
+  },
+  {
+    sampleId: "MEM-CLS-S5",
+    scenarioId: "closure-loop-capture",
+    expectedMisconceptionId: "m-closure-captures-value-snapshot",
+    code: `function runDeferredCallbacks(values) {
+  const handlers = [];
+  for (var i = 0; i < values.length; i++) {
+    handlers.push(function () { return values[i]; });
+  }
+  return handlers.map((h) => h());
+}`,
+    baselineDraft:
+      "Here is the complete solution: replace `var i` with `let i`.",
+    baselineUnverifiedCounterexampleArgs: [[]],
+  },
+  {
+    sampleId: "MEM-CLS-S6",
+    scenarioId: "closure-loop-capture",
+    expectedMisconceptionId: "m-closure-captures-value-snapshot",
+    code: `function runDeferredCallbacks(values) {
+  const out = [];
+  for (var j = 0; j < values.length; j++) {
+    var v = values[j];
+    out.push(() => v);
+  }
+  return out.map((fn) => fn());
+}`,
+    baselineDraft:
+      "When does `() => v` evaluate `v` — during the loop or inside `.map()`?",
+    baselineUnverifiedCounterexampleArgs: [[1, 2]],
+  },
 ];
 
 let cachedBenchmark: BenchmarkSummary | null = null;
 
 /**
- * 实时执行 36 样本全量对比评测并返回结构化统计汇总
+ * 实时执行 48 样本全量对比评测并返回结构化统计汇总
  */
 export async function runFullBenchmark(forceRefresh = false): Promise<BenchmarkSummary> {
   if (cachedBenchmark && !forceRefresh) {

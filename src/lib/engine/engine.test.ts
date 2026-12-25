@@ -8,6 +8,10 @@ import {
   runTeachBackVerification,
 } from "./orchestrator";
 import { executeFunctionInSandbox } from "./sandbox";
+import {
+  buildDiagnosticReportJson,
+  buildDiagnosticReportMarkdown,
+} from "./report-exporter";
 import { getScenarioById } from "@/lib/scenarios/catalog";
 import { runFullBenchmark } from "@/eval/benchmark-engine";
 
@@ -39,6 +43,38 @@ describe("Acorn AST Misconception Analyzer", () => {
     const r = analyzeCodeAst(scenario.codePresets![0].code, "createAndMarkGrid");
     expect(r.signals.map((s) => s.signalId)).toContain(
       "array_fill_object_literal_or_array"
+    );
+  });
+
+  it("extracts IEEE-754 strict float equality signals and stays clean on epsilon fix", () => {
+    const scenario = getScenarioById("float-equality")!;
+    const buggy = analyzeCodeAst(scenario.codePresets![0].code, "matchesBudget");
+    const buggyIds = buggy.signals.map((s) => s.signalId);
+    expect(buggyIds).toContain("float_direct_strict_equality");
+    expect(buggyIds).toContain("no_epsilon_or_integer_scaling");
+
+    const fixed = analyzeCodeAst(scenario.codePresets![2].code, "matchesBudget");
+    expect(fixed.signals.map((s) => s.signalId)).not.toContain(
+      "float_direct_strict_equality"
+    );
+  });
+
+  it("extracts hoisted `var` loop closure capture signals and stays clean on `let`/`const` fix", () => {
+    const scenario = getScenarioById("closure-loop-capture")!;
+    const buggy = analyzeCodeAst(
+      scenario.codePresets![0].code,
+      "runDeferredCallbacks"
+    );
+    const buggyIds = buggy.signals.map((s) => s.signalId);
+    expect(buggyIds).toContain("var_in_for_loop_header");
+    expect(buggyIds).toContain("closure_captures_loop_var");
+
+    const fixed = analyzeCodeAst(
+      scenario.codePresets![2].code,
+      "runDeferredCallbacks"
+    );
+    expect(fixed.signals.map((s) => s.signalId)).not.toContain(
+      "closure_captures_loop_var"
     );
   });
 
@@ -181,12 +217,82 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
     expect(res.minimalCounterexample?.actual).toBe(0);
     expect(res.minimalCounterexample?.expected).toBe(-5);
   });
+
+  it("exposes IEEE-754 floating-point illusion with trace frames and verifies Teach-Back", async () => {
+    const scenario = getScenarioById("float-equality")!;
+    const res = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+    });
+    expect(res.surfacePassCount).toBe(3);
+    expect(res.illusionTriggered).toBe(true);
+    expect(res.verifiedCounterexample?.args).toEqual([[0.1, 0.2], 0.3]);
+    expect(
+      res.verifiedCounterexample?.visualBreakdown.traceFrames.some((f) => f.diverged)
+    ).toBe(true);
+
+    const tb = await runTeachBackVerification({
+      scenarioId: "float-equality",
+      misconceptionId: "m-float-exact-equality",
+      selectedBugOption: scenario.misconceptions[0].teachBack.correctOptions[0],
+      counterexampleInput: "[[0.1, 0.2], 0.3]",
+      explanation:
+        "IEEE-754 binary64 cannot store 0.1 exactly, so use an epsilon tolerance or integer cents instead of strict equality.",
+    });
+    expect(tb.passed).toBe(true);
+    expect(tb.upgradedStatus).toBe("verified");
+  });
+
+  it("exposes hoisted `var` closure capture illusion and verifies Teach-Back", async () => {
+    const scenario = getScenarioById("closure-loop-capture")!;
+    const res = await runDiagnosticPipeline({
+      scenarioId: "closure-loop-capture",
+      code: scenario.codePresets![0].code,
+    });
+    expect(res.surfacePassCount).toBe(3);
+    expect(res.illusionTriggered).toBe(true);
+    expect(res.verifiedCounterexample?.args).toEqual([[1, 2]]);
+    expect(res.verifiedCounterexample?.studentOutput).toEqual([2, 2]);
+    expect(res.verifiedCounterexample?.expectedOutput).toEqual([1, 2]);
+
+    const tb = await runTeachBackVerification({
+      scenarioId: "closure-loop-capture",
+      misconceptionId: "m-closure-captures-value-snapshot",
+      selectedBugOption: scenario.misconceptions[0].teachBack.correctOptions[0],
+      counterexampleInput: "[[1, 2]]",
+      explanation:
+        "var is function-scoped so all closures share one hoisted binding; block-scoped let creates a fresh binding per iteration.",
+    });
+    expect(tb.passed).toBe(true);
+    expect(tb.upgradedStatus).toBe("verified");
+  });
+
+  it("exports structured Markdown and JSON learning diagnostic reports", async () => {
+    const scenario = getScenarioById("coin-change-greedy")!;
+    const res = await runDiagnosticPipeline({
+      scenarioId: "coin-change-greedy",
+      code: scenario.codePresets![0].code,
+      simulateDraftLeakage: true,
+    });
+    const json = buildDiagnosticReportJson(scenario, res);
+    expect(json.schemaVersion).toBe("1.0.0");
+    expect(json.summary.illusionTriggered).toBe(true);
+    expect(json.guardrailAudit.leakageDetected).toBe(true);
+    expect(json.agentTrace).toHaveLength(4);
+
+    const md = buildDiagnosticReportMarkdown(scenario, res);
+    expect(md).toContain("# FaultLine Learning Diagnostic Report");
+    expect(md).toContain("Right-Answer Illusion Exposed");
+    expect(md).toContain("INTERCEPTED SPOILER");
+    expect(md).toContain("4-Agent Orchestration Trace");
+  });
 });
 
-describe("36-Sample Reproducible Evaluation Benchmark", () => {
+describe("48-Sample Reproducible Evaluation Benchmark", () => {
   it("achieves 0% answer leakage, 100% sandbox counterexample validity, and >=90% Precision@1", async () => {
     const report = await runFullBenchmark(true);
-    expect(report.sampleCount).toBe(36);
+    expect(report.sampleCount).toBe(48);
+    expect(report.perScenario).toHaveLength(8);
     expect(report.faultline.answerLeakageRate).toBe(0);
     expect(report.faultline.verifiedCounterexampleValidity).toBe(100);
     expect(report.faultline.misconceptionPrecisionAt1).toBeGreaterThanOrEqual(90);

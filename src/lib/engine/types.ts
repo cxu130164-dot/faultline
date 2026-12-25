@@ -47,6 +47,8 @@ export interface CounterexampleCandidate {
     | "base-rate-grid"
     | "simpson-bars"
     | "recursion-stack"
+    | "float-precision"
+    | "closure-scope"
     | "generic-diff";
 }
 
@@ -185,10 +187,21 @@ export interface SurfaceTestOutcome {
   error?: string;
 }
 
+export interface TraceStepFrame {
+  step: number;
+  label: string;
+  stateSummary: string;
+  studentValue: string;
+  expectedValue: string;
+  diverged: boolean;
+  note: string;
+}
+
 export interface VisualBreakdownData {
   kind: CounterexampleCandidate["visualKind"];
   title: string;
   summary: string;
+  traceFrames: TraceStepFrame[];
   payload: Record<string, unknown>;
 }
 

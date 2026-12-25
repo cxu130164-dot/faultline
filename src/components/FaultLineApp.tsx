@@ -7,6 +7,7 @@ import {
   BarChart3,
   CheckCircle2,
   Code2,
+  Download,
   FlaskConical,
   KeyRound,
   Play,
@@ -16,6 +17,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { SCENARIO_CATALOG } from "@/lib/scenarios/catalog";
+import {
+  buildDiagnosticReportJson,
+  buildDiagnosticReportMarkdown,
+} from "@/lib/engine/report-exporter";
 import type {
   DiagnoseResponse,
   LlmConfig,
@@ -221,6 +226,36 @@ export function FaultLineApp() {
     );
   }, [scenario.misconceptions, diagnosis?.activeMisconceptionId]);
 
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+
+  function handleExportReport(format: "md" | "json") {
+    if (!diagnosis) return;
+    const verifiedIds = verifiedMisconceptions[scenario.id] ?? [];
+    const content =
+      format === "md"
+        ? buildDiagnosticReportMarkdown(scenario, diagnosis, verifiedIds)
+        : JSON.stringify(
+            buildDiagnosticReportJson(scenario, diagnosis, verifiedIds),
+            null,
+            2
+          );
+    const mime =
+      format === "md"
+        ? "text/markdown;charset=utf-8"
+        : "application/json;charset=utf-8";
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `faultline-report-${scenario.id}.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setExportNotice(`Exported faultline-report-${scenario.id}.${format}`);
+    window.setTimeout(() => setExportNotice(null), 2600);
+  }
+
   return (
     <div className="min-h-screen pb-14">
       {/* 顶部科研工作台导航栏 */}
@@ -250,7 +285,7 @@ export function FaultLineApp() {
             {[
               { id: "sandbox" as const, label: "Diagnostic Sandbox", icon: FlaskConical },
               { id: "custom" as const, label: "Custom Code Lab", icon: Code2 },
-              { id: "benchmark" as const, label: "Evaluation (36 Samples)", icon: BarChart3 },
+              { id: "benchmark" as const, label: "Evaluation (48 Samples)", icon: BarChart3 },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -290,8 +325,8 @@ export function FaultLineApp() {
       <main className="mx-auto max-w-[1440px] px-4 pt-5 sm:px-6">
         {activeTab === "sandbox" && (
           <div className="space-y-5">
-            {/* 6 大跨学科场景选择条 */}
-            <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
+            {/* 8 大跨学科场景选择条（4x2 网格） */}
+            <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               {SCENARIO_CATALOG.map((item) => {
                 const isSelected = item.id === scenario.id;
                 const isVerified = (verifiedMisconceptions[item.id]?.length ?? 0) > 0;
@@ -530,7 +565,7 @@ export function FaultLineApp() {
                     </div>
                   )}
 
-                  {/* 运行诊断操作栏 + 防泄题护栏现场测试开关 */}
+                  {/* 运行诊断操作栏 + 导出学习报告 + 防泄题护栏现场测试开关 */}
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 pt-4">
                     <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
                       <input
@@ -542,16 +577,43 @@ export function FaultLineApp() {
                       <span>Test Anti-Leakage Guardrail (simulate spoiler draft)</span>
                     </label>
 
-                    <button
-                      type="button"
-                      onClick={() => void runDiagnosis()}
-                      disabled={loading}
-                      className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-xs font-semibold text-slate-950 shadow-lg shadow-sky-500/20 transition hover:bg-sky-400 disabled:opacity-50"
-                    >
-                      <Play className="h-3.5 w-3.5" />
-                      {loading ? "Diagnosing..." : "Diagnose Mental Model"}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {diagnosis && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleExportReport("md")}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-sky-400/60 hover:text-sky-200"
+                          >
+                            <Download className="h-3.5 w-3.5 text-sky-400" />
+                            Export .md
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleExportReport("json")}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-sky-400/60 hover:text-sky-200"
+                          >
+                            <Download className="h-3.5 w-3.5 text-amber-400" />
+                            .json
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void runDiagnosis()}
+                        disabled={loading}
+                        className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-xs font-semibold text-slate-950 shadow-lg shadow-sky-500/20 transition hover:bg-sky-400 disabled:opacity-50"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        {loading ? "Diagnosing..." : "Diagnose Mental Model"}
+                      </button>
+                    </div>
                   </div>
+                  {exportNotice && (
+                    <div className="mt-2 rounded-lg border border-emerald-500/35 bg-emerald-950/30 px-3 py-1.5 text-[11px] text-emerald-200">
+                      {exportNotice}
+                    </div>
+                  )}
 
                   {/* AST 静态信号徽章条 */}
                   {diagnosis?.astReport && diagnosis.astReport.signals.length > 0 && (

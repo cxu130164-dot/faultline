@@ -30,8 +30,9 @@ FaultLine coordinates four distinct agents with closed-loop verification handoff
 
 ## 3. How the Solution Creates Real-World Impact
 
-- **Quantifiable Reliability (36-Sample Reproducible Benchmark, `npm run eval`)**: Across 36 cross-disciplinary student misconception samples, FaultLine reduces answer leakage from **86.1% (single-LLM baseline) to 0.0%**, achieves **100% sandbox-verified counterexample validity** (vs 50% unverified baseline), and reaches **100% Top-1 misconception localization** at **4.57 ms average local latency**.
-- **Zero-Barrier Classroom Adoption**: Runs immediately in the browser without requiring student API keys or account signup, includes a **Custom Code Lab** for instructors to drop in arbitrary JavaScript problems, and supports optional BYOK LLM enhancement for free-form tutoring.
+- **Quantifiable Reliability (48-Sample Reproducible Benchmark, `npm run eval`)**: Across 48 cross-disciplinary student misconception samples spanning 8 STEM scenarios, FaultLine reduces answer leakage from **81.3% (single-LLM baseline) to 0.0%**, achieves **100% sandbox-verified counterexample validity** (vs 50% unverified baseline), blocks **17/17 injected spoiler drafts**, and reaches **100% Top-1 misconception localization** at **4.45 ms average local latency**.
+- **Interactive Step-by-Step Debugging & Educator Export**: Every minimal counterexample ships with an interactive **Step-by-Step Counterexample Trace** (play/step/jump-to-divergence) and one-click **Markdown & JSON Learning Diagnostic Report** export for classroom review.
+- **Zero-Barrier Classroom Adoption**: Runs immediately in the browser without requiring student API keys or account signup, includes a **Custom Code Lab** for instructors to drop in arbitrary JavaScript problems, and supports optional BYOK LLM enhancement (plus `npm run eval:live` comparative auditing).
 
 ## 4. What Was Built During the Hackathon
 
@@ -46,4 +47,4 @@ FaultLine coordinates four distinct agents with closed-loop verification handoff
 - **0:55 – 1:25 (Multi-Agent & Anti-Leakage Guardrail)**: Toggle **Test Anti-Leakage Guardrail**, re-run -> show the red **Intercepted Spoiler Draft** card and expand the **4-Agent Orchestration Inspector** (Vixentio highlight).
 - **1:25 – 1:55 (Stage 3 Teach-Back -> Verified Mastery)**: Switch to Fixed DP preset (status becomes `Fragile Mastery`), then break Apprentice Kai's code with `[[1, 3, 4], 6]` in Stage 3 -> watch mastery upgrade to `Verified Mastery`.
 - **1:55 – 2:20 (Cross-Disciplinary + Custom Lab)**: Briefly click **Medical Test Base-Rate Paradox** (10,000-person cohort visual) and **Custom Code Lab** (Kadane all-negative trap).
-- **2:20 – 2:40 (Reproducible Evaluation)**: Open **Evaluation (36 Samples)** tab showing `0%` leakage, `100%` counterexample validity, `100%` Precision@1, and close with GitHub + live URL.
+- **2:20 – 2:40 (Reproducible Evaluation)**: Open **Evaluation (48 Samples)** tab showing `0%` leakage, `100%` counterexample validity, `100%` Precision@1, `17/17` blocked spoilers, and close with GitHub + live URL (full narration script in `docs/DEMO_SCRIPT.md`).

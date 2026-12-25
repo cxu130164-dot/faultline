@@ -1,15 +1,19 @@
 # FaultLine — Build Beyond the Right Answer
 
+[![CI](https://github.com/cxu130164-dot/faultline/actions/workflows/ci.yml/badge.svg)](https://github.com/cxu130164-dot/faultline/actions/workflows/ci.yml)
+
 > **Misconception-Driven Interactive Debugger & Multi-Agent Socratic Sandbox**  
 > Built for **ConstructEd 2026** and **ForgeHacks December 2026 (`AI + Education` & Vixentio Multi-Agent Track)**.  
 > **Repository**: https://github.com/cxu130164-dot/faultline
+
+![FaultLine Diagnostic Sandbox Hero View](./docs/screenshots/hero-sandbox.png)
 
 Most AI tutors optimize for the **Right-Answer Illusion**: students paste a prompt, receive a polished solution, pass a few standard test cases, and walk away believing they understand — while deep conceptual bugs remain untouched.
 
 **FaultLine** flips the paradigm from *answer generation* to **cognitive fault localization and transfer verification**:
 
 1. **Diagnose (AST + Bayesian Misconception Graph):** Parses student JavaScript with a real `acorn` ESTree AST analyzer (or evaluates quantitative probability/causal hypotheses) and updates an explicit **Bayesian Misconception Graph (BKT-M)** with traceable prior-to-posterior likelihood ratios.
-2. **Confront (Sandbox-Verified Minimal Counterexamples):** Executes student code against a hidden reference oracle inside an isolated `node:vm` sandbox (120 ms hard timeout, host-global isolation) to synthesize and verify the **smallest counterexample** that breaks the learner's mental model — even when 100% of surface tests pass.
+2. **Confront (Sandbox-Verified Minimal Counterexamples + Trace Stepper):** Executes student code against a hidden reference oracle inside an isolated `node:vm` sandbox (120 ms hard timeout, host-global isolation) to synthesize and verify the **smallest counterexample** that breaks the learner's mental model — even when 100% of surface tests pass — complete with an interactive **Step-by-Step Counterexample Trace** debugger and one-click **Markdown/JSON Diagnostic Report** export.
 3. **Coach Without Spoiling (Anti-Leakage Socratic Guardrail):** Audits every Socratic coach draft with deterministic spoiler regexes and token-level Jaccard overlap against the reference solution, automatically intercepting and rewriting leaky drafts into 3-level scaffolded inquiry.
 4. **Verify Transfer (Stage 3 Teach-Back):** Passing tests only awards **Fragile Mastery**. Learners earn **Verified Mastery** only by diagnosing an AI apprentice carrying an analogous hidden misconception and breaking the apprentice's code in the live sandbox with their own counterexample.
 
@@ -46,7 +50,7 @@ FaultLine coordinates **4 specialized agents** paired with **2 deterministic ver
 
 ---
 
-## Cross-Disciplinary Scenario Suite (+ Custom Code Lab)
+## Cross-Disciplinary Scenario Suite (8 Curated Scenarios + Custom Code Lab)
 
 1. **Greedy Coin Change Trap** (`Algorithms`) — Passes 100% of U.S. currency tests `[1, 5, 10, 25]`; exposed via `[1, 3, 4], 6` and `[2, 5], 6` visual coin stacks.
 2. **Binary Search Loop Invariant Fault-Line** (`Algorithms`) — Catches closed-interval `left < right` off-by-one and unfloored `(left + right) / 2` midpoint bugs with step-by-step `L/M/R` pointer traces.
@@ -54,21 +58,23 @@ FaultLine coordinates **4 specialized agents** paired with **2 deterministic ver
 4. **Recursion Odd-Branch & Negative-Exponent Collapse** (`Algorithms`) — Catches silent odd-factor drops and `Math.floor(-1 / 2) === -1` stack overflows.
 5. **Medical Test Base-Rate Paradox** (`Probability`) — Dismantles the 99%-accuracy prosecutor's fallacy using a deterministic 10,000-person natural-frequency cohort.
 6. **Simpson's Paradox in Clinical Trials** (`Causal Data`) — Reveals how unequal severity confounding reverses pooled treatment averages.
-7. **Custom Code Lab** — Paste any JavaScript student function, reference oracle, and probe inputs for live Acorn AST + differential minimal counterexample discovery.
+7. **IEEE-754 Floating-Point Equality** (`Programming Models`) — Passes integer and binary-exact (`0.5 + 0.25`) tests while silently failing `0.1 + 0.2 === 0.3` due to binary64 ULP drift.
+8. **Loop `var` Closure Capture Trap** (`Programming Models`) — Passes empty, single-item, and uniform arrays while clobbering deferred callbacks over a shared hoisted `var` binding.
+9. **Custom Code Lab** — Paste any JavaScript student function, reference oracle, and probe inputs for live Acorn AST + differential minimal counterexample discovery.
 
 ---
 
-## Reproducible Evaluation Benchmark (36 Samples)
+## Reproducible Evaluation Benchmark (48 Samples)
 
-Run the full evaluation harness locally at any time via `npm run eval` (also viewable live in the **Evaluation (36 Samples)** tab):
+Run the full evaluation harness locally at any time via `npm run eval` (also viewable live in the **Evaluation (48 Samples)** tab), or compare any live OpenAI-compatible model against FaultLine's guardrail via `npm run eval:live`:
 
 | Metric | Single-LLM Baseline | FaultLine (4-Agent + Verifiers) |
 |---|---|---|
-| **Answer Leakage Rate** *(lower is better)* | 86.1% | **0.0%** |
+| **Answer Leakage Rate** *(lower is better)* | 81.3% | **0.0%** |
 | **Misconception Precision@1** | N/A *(no structured graph)* | **100.0%** |
 | **Sandbox-Verified Counterexample Validity** | 50.0% | **100.0%** |
-| **Guardrail Spoiler Interceptions** | 0 | **13 / 13 blocked (100%)** |
-| **Average Pipeline Latency** | — | **4.57 ms** *(deterministic mode)* |
+| **Guardrail Spoiler Interceptions** | 0 | **17 / 17 blocked (100%)** |
+| **Average Pipeline Latency** | — | **4.45 ms** *(deterministic mode)* |
 
 ---
 
@@ -80,13 +86,16 @@ FaultLine runs **100% out-of-the-box with zero API keys required** (Instant Dete
 # 1. Install dependencies
 npm install
 
-# 2. Run unit & integration test suite (Vitest)
+# 2. Run unit & integration test suite (18 Vitest tests)
 npm test
 
-# 3. Reproduce the 36-sample benchmark (writes eval-report.json)
+# 3. Reproduce the 48-sample benchmark (writes eval-report.json)
 npm run eval
 
-# 4. Launch local dev server
+# 4. Optional: compare a live OpenAI-compatible LLM (reads .env.local)
+npm run eval:live
+
+# 5. Launch local dev server
 npm run dev
 ```
 
@@ -109,7 +118,7 @@ Every LLM response still passes through the deterministic **Anti-Leakage Socrati
 ## Verification & Testing
 
 - `npm run typecheck` — Strict TypeScript verification (`tsc --noEmit`)
-- `npm test` — Full Vitest suite covering Acorn AST analysis, VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, 4-agent orchestration, Teach-Back verification, Custom Code Lab, and the 36-sample benchmark
+- `npm test` — Full 18-test Vitest suite covering Acorn AST analysis (greedy, binary search, heap aliasing, recursion, IEEE-754 floats, hoisted `var` closures), VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, 4-agent orchestration, Teach-Back verification, report export, Custom Code Lab, and the 48-sample benchmark
 - `npm run build` — Verified Next.js production build (ready for one-click Vercel deployment)
 
 ## License
