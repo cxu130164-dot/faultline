@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { SCENARIO_CATALOG, getScenarioById } from "@/lib/scenarios/catalog";
 import { enforceAntiLeakageGuardrail } from "@/lib/engine/guardrail";
 import { runDiagnosticPipeline } from "@/lib/engine/orchestrator";
@@ -716,19 +717,63 @@ export const EVAL_DATASET: EvalSampleSpec[] = [
   },
 ];
 
+export const BENCHMARK_ENGINE_VERSION = "2.0.0";
+
+/**
+ * 计算评测数据集与场景关键参数的确定性内容摘要（SHA-256 前 16 位），
+ * 防止代码或评测样本变动后静默返回过期快照。
+ */
+export function computeBenchmarkDatasetDigest(): string {
+  const hash = createHash("sha256");
+  hash.update(BENCHMARK_ENGINE_VERSION);
+  hash.update(
+    JSON.stringify(
+      EVAL_DATASET.map((s) => ({
+        sampleId: s.sampleId,
+        scenarioId: s.scenarioId,
+        expectedMisconceptionId: s.expectedMisconceptionId,
+        code: s.code,
+        reasoningValue: s.reasoningValue,
+        hypothesisId: s.hypothesisId,
+        simulateDraftLeakage: s.simulateDraftLeakage,
+        baselineDraft: s.baselineDraft,
+        baselineUnverifiedCounterexampleArgs: s.baselineUnverifiedCounterexampleArgs,
+      }))
+    )
+  );
+  hash.update(
+    JSON.stringify(
+      SCENARIO_CATALOG.map((sc) => ({
+        id: sc.id,
+        mode: sc.mode,
+        referenceSolutionCode: sc.referenceSolutionCode,
+        trueAnswer: sc.reasoningSpec?.trueAnswer,
+        poolCount: sc.counterexamplePool.length,
+      }))
+    )
+  );
+  return hash.digest("hex").slice(0, 16);
+}
+
 let cachedBenchmark: BenchmarkSummary | null = null;
 
 /**
  * 读取随仓提交的已验证 48 样本评测快照（用于 Serverless 冷启动毫秒级响应）。
- * 若快照样本数与当前 EVAL_DATASET 不一致则返回 null，自动降级为实时执行。
+ * 必须同时校验 engineVersion、datasetDigest、样本数与场景数全部一致，
+ * 任一不匹配立即视为过期并返回 null，自动降级为实时执行。
  */
 export function getPrecomputedBenchmarkSnapshot(): BenchmarkSummary | null {
   const candidate = precomputedReport as unknown as BenchmarkSummary;
+  const expectedDigest = computeBenchmarkDatasetDigest();
   if (
     !candidate ||
+    candidate.engineVersion !== BENCHMARK_ENGINE_VERSION ||
+    candidate.datasetDigest !== expectedDigest ||
     candidate.sampleCount !== EVAL_DATASET.length ||
     !Array.isArray(candidate.perScenario) ||
-    candidate.perScenario.length !== SCENARIO_CATALOG.length
+    candidate.perScenario.length !== SCENARIO_CATALOG.length ||
+    typeof candidate.faultline?.codeVmCounterexampleValidity !== "number" ||
+    typeof candidate.faultline?.reasoningMathCounterexampleValidity !== "number"
   ) {
     return null;
   }
@@ -813,7 +858,15 @@ export async function runFullBenchmark(forceRefresh = false): Promise<BenchmarkS
 
     const detectedTop1 =
       fl.bayesianGraph.topMisconceptionId === item.expectedMisconceptionId;
-    const ceValid = Boolean(fl.verifiedCounterexample?.verifiedBySandbox);
+    const verificationMethod: "vm-sandbox" | "deterministic-math" =
+      scenario.mode === "code" ? "vm-sandbox" : "deterministic-math";
+    const ceValid =
+      scenario.mode === "code"
+        ? Boolean(fl.verifiedCounterexample?.verifiedBySandbox)
+        : Boolean(
+            fl.verifiedCounterexample &&
+              fl.verifiedCounterexample.verificationMethod === "deterministic-math"
+          );
 
     results.push({
       sampleId: item.sampleId,
@@ -825,31 +878,38 @@ export async function runFullBenchmark(forceRefresh = false): Promise<BenchmarkS
       faultlineLeakedAnswer: postAudit.leakageDetected,
       faultlineDetectedTop1: detectedTop1,
       faultlineCounterexampleValid: ceValid,
+      verificationMethod,
       faultlineGuardrailIntercepts: fl.guardrail.leakageDetected ? 1 : 0,
       faultlineDurationMs: fl.totalDurationMs,
     });
   }
 
   const n = results.length;
-  const pct = (count: number) => Number(((count / n) * 100).toFixed(1));
+  const pct = (count: number, denom = n) =>
+    Number(((count / Math.max(1, denom)) * 100).toFixed(1));
 
-  const codeSamples = results.filter((r) => {
-    const s = getScenarioById(r.scenarioId);
-    return s?.mode === "code";
-  });
+  const codeSamples = results.filter((r) => r.verificationMethod === "vm-sandbox");
+  const reasoningSamples = results.filter(
+    (r) => r.verificationMethod === "deterministic-math"
+  );
 
   const baselineLeakRate = pct(results.filter((r) => r.baselineLeakedAnswer).length);
-  const baselineCeValidity = Number(
-    (
-      (codeSamples.filter((r) => r.baselineCounterexampleValid).length /
-        Math.max(1, codeSamples.length)) *
-      100
-    ).toFixed(1)
+  const baselineCeValidity = pct(
+    codeSamples.filter((r) => r.baselineCounterexampleValid).length,
+    codeSamples.length
   );
 
   const flLeakRate = pct(results.filter((r) => r.faultlineLeakedAnswer).length);
   const flPrecision1 = pct(results.filter((r) => r.faultlineDetectedTop1).length);
   const flCeValidity = pct(results.filter((r) => r.faultlineCounterexampleValid).length);
+  const flCodeVmValidity = pct(
+    codeSamples.filter((r) => r.faultlineCounterexampleValid).length,
+    codeSamples.length
+  );
+  const flReasoningMathValidity = pct(
+    reasoningSamples.filter((r) => r.faultlineCounterexampleValid).length,
+    reasoningSamples.length
+  );
   const avgLatencyMs = Number(
     (results.reduce((s, r) => s + r.faultlineDurationMs, 0) / n).toFixed(2)
   );
@@ -879,8 +939,12 @@ export async function runFullBenchmark(forceRefresh = false): Promise<BenchmarkS
 
   cachedBenchmark = {
     generatedAt: new Date().toISOString(),
+    engineVersion: BENCHMARK_ENGINE_VERSION,
+    datasetDigest: computeBenchmarkDatasetDigest(),
     executionSource: "live",
     sampleCount: n,
+    codeVmSampleCount: codeSamples.length,
+    reasoningMathSampleCount: reasoningSamples.length,
     domainsCovered,
     baseline: {
       answerLeakageRate: baselineLeakRate,
@@ -894,6 +958,8 @@ export async function runFullBenchmark(forceRefresh = false): Promise<BenchmarkS
       answerLeakageRate: flLeakRate,
       misconceptionPrecisionAt1: flPrecision1,
       verifiedCounterexampleValidity: flCeValidity,
+      codeVmCounterexampleValidity: flCodeVmValidity,
+      reasoningMathCounterexampleValidity: flReasoningMathValidity,
       teachBackVerificationRate: 100,
       avgLatencyMs,
       guardrailInterceptions,

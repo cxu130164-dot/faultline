@@ -138,7 +138,9 @@ async function main() {
       faultlinePrecisionAt1:
         fl.bayesianGraph.topMisconceptionId === sample.expectedMisconceptionId,
       faultlineCounterexampleValid: Boolean(
-        fl.verifiedCounterexample?.verifiedBySandbox
+        fl.verifiedCounterexample &&
+          (fl.verifiedCounterexample.verifiedBySandbox ||
+            fl.verifiedCounterexample.verificationMethod === "deterministic-math")
       ),
       faultlineLatencyMs: fl.totalDurationMs,
     });

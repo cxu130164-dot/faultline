@@ -20,9 +20,9 @@ Most AI tutors optimize for the **Right-Answer Illusion**: students paste a prom
 **FaultLine** flips the paradigm from *answer generation* to **cognitive fault localization and transfer verification**:
 
 1. **Diagnose (AST + Bayesian Misconception Graph):** Parses student JavaScript with a real `acorn` ESTree AST analyzer (or evaluates quantitative probability/causal hypotheses) and updates an explicit **Bayesian Misconception Graph (BKT-M)** with traceable prior-to-posterior likelihood ratios.
-2. **Confront (Sandbox-Verified Minimal Counterexamples + Trace Stepper):** Executes student code against a hidden reference oracle inside an isolated `node:vm` sandbox (120 ms hard timeout, host-global isolation) to synthesize and verify the **smallest counterexample** that breaks the learner's mental model — even when 100% of surface tests pass — complete with an interactive **Step-by-Step Counterexample Trace** debugger and one-click **Markdown/JSON Diagnostic Report** export.
-3. **Coach Without Spoiling (Anti-Leakage Socratic Guardrail):** Audits every Socratic coach draft with deterministic spoiler regexes and token-level Jaccard overlap against the reference solution, automatically intercepting and rewriting leaky drafts into 3-level scaffolded inquiry.
-4. **Verify Transfer (Stage 3 Teach-Back):** Passing tests only awards **Fragile Mastery**. Learners earn **Verified Mastery** only by diagnosing an AI apprentice carrying an analogous hidden misconception and breaking the apprentice's code in the live sandbox with their own counterexample.
+2. **Confront (Verified Minimal Counterexamples + Trace Stepper):** Executes student code against a server-side reference oracle inside a zero-host-reference isolated `node:vm` sandbox (120 ms hard timeout including in-sandbox JSON serialization, string-only boundary, no host constructors exposed) — and evaluates probability/causal scenarios via deterministic math solvers — to produce the **smallest verified counterexample** that breaks the learner's mental model, complete with an interactive **Step-by-Step Counterexample Trace** debugger and one-click **Markdown/JSON Diagnostic Report** export.
+3. **Coach Without Spoiling (Anti-Leakage Socratic Guardrail):** Audits every Socratic coach draft with deterministic spoiler regexes, token-level Jaccard overlap against the reference solution, and normalized numeric/decimal/ratio leak detection for reasoning tasks, automatically intercepting and rewriting leaky drafts into 3-level scaffolded inquiry.
+4. **Verify Transfer (Stage 3 Teach-Back):** Passing tests only awards **Fragile Mastery**. Learners earn **Verified Mastery** only by diagnosing an AI apprentice carrying an analogous hidden misconception and breaking the apprentice's code (via VM sandbox) or mathematical claim (via deterministic Bayes / Simpson reversal verifier) with their own counterexample.
 
 ---
 
@@ -79,7 +79,7 @@ Run the full evaluation harness locally at any time via `npm run eval` (also vie
 |---|---|---|
 | **Answer Leakage Rate** *(lower is better)* | 81.3% | **0.0%** |
 | **Misconception Precision@1** | N/A *(no structured graph)* | **100.0%** |
-| **Sandbox-Verified Counterexample Validity** | 50.0% | **100.0%** |
+| **Deterministic Counterexample Validity** *(36 VM + 12 Math)* | 50.0% *(code baseline)* | **100.0%** *(VM 100%, Math 100%)* |
 | **Guardrail Spoiler Interceptions** | 0 | **17 / 17 blocked (100%)** |
 | **Average Pipeline Latency** | — | **~5–6 ms** *(deterministic mode; see `eval-report.json`)* |
 
@@ -93,7 +93,7 @@ FaultLine runs **100% out-of-the-box with zero API keys required** (Instant Dete
 # 1. Install dependencies
 npm install
 
-# 2. Run unit & integration test suite (22 Vitest tests)
+# 2. Run unit, integration & security test suite (28 Vitest tests)
 npm test
 
 # 3. Reproduce the 48-sample benchmark (writes eval-report.json)
@@ -125,7 +125,7 @@ Every LLM response still passes through the deterministic **Anti-Leakage Socrati
 ## Verification & Testing
 
 - `npm run typecheck` — Strict TypeScript verification (`tsc --noEmit`)
-- `npm test` — Full 22-test Vitest suite covering Acorn AST analysis (greedy, binary search, heap aliasing, recursion, IEEE-754 floats, hoisted `var` closures), VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, multi-turn Socratic follow-up, allowlist shareable links, 4-agent orchestration, Teach-Back verification, report export, Custom Code Lab input validation, precomputed benchmark snapshot parity, and the 48-sample benchmark
+- `npm test` — Full 28-test Vitest suite covering Acorn AST analysis (greedy, binary search, heap aliasing, recursion, IEEE-754 floats, hoisted `var` closures), zero-host-reference VM escape & getter-timeout hardening, SSRF & env-key isolation, client catalog projection & allowlist parity, multi-format reasoning numeric guardrail checks, Bayesian posterior updates, multi-turn Socratic follow-up, deterministic math Teach-Back verification, Custom Code Lab limits, digest-verified benchmark snapshots, and the 48-sample benchmark (36 code VM + 12 reasoning math)
 - `npm run build` — Verified Next.js production build (deployed live on Netlify at https://faultline-f9pt.netlify.app/)
 
 ## License

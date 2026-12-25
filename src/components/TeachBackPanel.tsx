@@ -1,17 +1,17 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { Award, CheckCircle2, GraduationCap, Play, XCircle } from "lucide-react";
 import type {
   LlmConfig,
-  MisconceptionSpec,
-  ScenarioSpec,
+  PublicMisconceptionSpec,
+  PublicScenarioSpec,
   TeachBackResponse,
 } from "@/lib/engine/types";
 
 interface Props {
-  scenario: ScenarioSpec;
-  misconception: MisconceptionSpec;
+  scenario: PublicScenarioSpec;
+  misconception: PublicMisconceptionSpec;
   unlocked: boolean;
   llmConfig?: LlmConfig;
   onVerified: (misconceptionId: string) => void;
@@ -26,12 +26,6 @@ export function TeachBackPanel({
 }: Props) {
   const tb = misconception.teachBack;
 
-  const allOptions = useMemo(() => {
-    const merged = [...tb.correctOptions, ...tb.distractorOptions];
-    // 确定性稳定打乱顺序，避免每次重新渲染选项跳动
-    return merged.sort((a, b) => a.length - b.length);
-  }, [tb.correctOptions, tb.distractorOptions]);
-
   const [selectedOption, setSelectedOption] = useState<string>("");
   const [counterexampleInput, setCounterexampleInput] = useState<string>(
     tb.sampleCounterexampleInput
@@ -41,7 +35,6 @@ export function TeachBackPanel({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TeachBackResponse | null>(null);
 
-  // 切换误区时重置表单
   React.useEffect(() => {
     setSelectedOption("");
     setCounterexampleInput(tb.sampleCounterexampleInput);
@@ -91,77 +84,82 @@ export function TeachBackPanel({
   }
 
   return (
-    <div
-      className={`rounded-2xl border p-4 transition-all ${
+    <section
+      className={`rounded-2xl border p-5 transition-colors ${
         result?.passed
-          ? "border-emerald-500/60 bg-emerald-950/25"
+          ? "border-verified-line bg-verified-tint"
           : unlocked
-            ? "border-amber-400/55 bg-[#151824] shadow-lg shadow-amber-500/5"
-            : "border-slate-800/90 bg-[#101522]/85"
+            ? "border-pending-line bg-surface"
+            : "border-line bg-surface"
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex items-start gap-2.5">
           <GraduationCap
-            className={`h-4 w-4 ${
+            aria-hidden="true"
+            className={`mt-0.5 h-5 w-5 shrink-0 ${
               result?.passed
-                ? "text-emerald-400"
+                ? "text-verified"
                 : unlocked
-                  ? "text-amber-300"
-                  : "text-slate-400"
+                  ? "text-pending"
+                  : "text-ink-muted"
             }`}
           />
           <div>
-            <h3 className="text-sm font-semibold text-slate-100">
+            <h2 className="text-base font-semibold text-ink">
               Stage 3 · Teach-Back Transfer Verification
-            </h3>
-            <p className="text-xs text-slate-400">
-              Catch {tb.apprenticeName}&apos;s hidden bug &amp; break it in the sandbox to upgrade{" "}
-              <span className="text-amber-300">Fragile</span> →{" "}
-              <span className="text-emerald-300">Verified Mastery</span>.
+            </h2>
+            <p className="mt-0.5 text-[13px] text-ink-muted">
+              Catch {tb.apprenticeName}&apos;s hidden bug &amp; break it with a verified counterexample to upgrade{" "}
+              <span className="text-pending-ink">Fragile</span> →{" "}
+              <span className="text-verified-ink">Verified Mastery</span>.
             </p>
           </div>
         </div>
         {result?.passed ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-200">
-            <Award className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-verified-line bg-verified-tint px-3 py-1 text-xs font-semibold text-verified-ink">
+            <Award aria-hidden="true" className="h-3.5 w-3.5" />
             Verified Mastery Earned
           </span>
         ) : unlocked ? (
-          <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-200">
+          <span className="rounded-full border border-pending-line bg-pending-tint px-2.5 py-1 text-xs font-medium text-pending-ink">
             Ready to Verify
           </span>
         ) : (
-          <span className="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-400">
-            Practice Available (Best after fixing Stage 1-2)
+          <span className="rounded-full border border-line-strong bg-inset px-2.5 py-1 text-xs text-ink-muted">
+            Practice Available (Best after Stage 1–2)
           </span>
         )}
       </div>
 
       {/* AI 学徒的错误宣称与代码 */}
-      <div className="mt-3 rounded-xl border border-slate-800 bg-[#0b101d] p-3">
-        <p className="text-xs font-semibold text-indigo-300">{tb.apprenticeName} says:</p>
-        <p className="mt-1 text-xs italic text-slate-200">&ldquo;{tb.apprenticeClaim}&rdquo;</p>
+      <div className="mt-3.5 rounded-lg border border-line bg-inset p-3.5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand-ink">
+          {tb.apprenticeName} says:
+        </p>
+        <p className="mt-1.5 text-[13px] italic leading-relaxed text-ink">
+          &ldquo;{tb.apprenticeClaim}&rdquo;
+        </p>
         {tb.apprenticeCode && (
-          <pre className="mt-2 overflow-x-auto rounded-lg border border-slate-800 bg-[#070b14] p-2.5 text-[11px] leading-relaxed text-slate-300">
+          <pre className="mt-2.5 overflow-x-auto rounded-lg border border-line bg-code p-3 text-xs leading-relaxed text-ink-secondary">
             {tb.apprenticeCode}
           </pre>
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-3 space-y-3">
-        <div>
-          <label className="block text-xs font-medium text-slate-300">
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <fieldset>
+          <legend className="block text-[13px] font-medium text-ink">
             1. Pinpoint {tb.apprenticeName}&apos;s exact misconception:
-          </label>
-          <div className="mt-1.5 space-y-1.5">
-            {allOptions.map((opt) => (
+          </legend>
+          <div className="mt-2 space-y-2">
+            {tb.options.map((opt) => (
               <label
                 key={opt}
-                className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-xs transition ${
+                className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-[13px] transition-colors ${
                   selectedOption === opt
-                    ? "border-sky-400/70 bg-sky-500/15 text-slate-100"
-                    : "border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700"
+                    ? "border-brand bg-brand-tint text-ink"
+                    : "border-line bg-inset text-ink-secondary hover:border-line-strong"
                 }`}
               >
                 <input
@@ -169,72 +167,82 @@ export function TeachBackPanel({
                   name={`tb-opt-${misconception.id}`}
                   checked={selectedOption === opt}
                   onChange={() => setSelectedOption(opt)}
-                  className="mt-0.5 accent-sky-400"
+                  className="mt-1 accent-brand"
                 />
                 <span>{opt}</span>
               </label>
             ))}
           </div>
-        </div>
+        </fieldset>
 
         <div>
-          <label className="block text-xs font-medium text-slate-300">
-            2. Enter a minimal counterexample to break {tb.apprenticeName} in the sandbox:
+          <label
+            htmlFor={`tb-ce-${misconception.id}`}
+            className="block text-[13px] font-medium text-ink"
+          >
+            2. Enter a minimal counterexample to break {tb.apprenticeName}:
           </label>
           <input
+            id={`tb-ce-${misconception.id}`}
             type="text"
             value={counterexampleInput}
             onChange={(e) => setCounterexampleInput(e.target.value)}
             placeholder={tb.sampleCounterexampleInput}
-            className="mt-1.5 w-full rounded-xl border border-slate-700 bg-[#0b101d] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-line-strong bg-inset px-3 py-2 font-mono text-[13px] text-ink placeholder:text-ink-muted focus:border-brand"
           />
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1.5 text-xs text-ink-muted">
             {scenario.mode === "code"
               ? `Pass JSON argument array for ${tb.functionName ?? scenario.functionName}, e.g. ${tb.sampleCounterexampleInput}`
-              : `Provide concrete cohort numbers or subgroup contrast, e.g. ${tb.sampleCounterexampleInput}`}
+              : `Provide structured numeric parameters verified mathematically, e.g. ${tb.sampleCounterexampleInput}`}
           </p>
         </div>
 
         <div>
-          <div className="flex items-center justify-between">
-            <label className="block text-xs font-medium text-slate-300">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor={`tb-exp-${misconception.id}`}
+              className="block text-[13px] font-medium text-ink"
+            >
               3. Explain the underlying principle in 1–2 sentences:
             </label>
             <button
               type="button"
               onClick={() => {
-                setSelectedOption(tb.correctOptions[0]);
+                setSelectedOption(tb.demoSampleOption);
                 setCounterexampleInput(tb.sampleCounterexampleInput);
-                setExplanation(tb.idealExplanation);
+                setExplanation(tb.demoIdealExplanation);
               }}
-              className="text-[11px] text-sky-400 hover:text-sky-300"
+              className="rounded-lg px-2 py-0.5 text-xs font-medium text-brand-ink transition-colors hover:text-brand"
             >
               Fill sample solution (demo)
             </button>
           </div>
           <textarea
+            id={`tb-exp-${misconception.id}`}
             rows={2}
             value={explanation}
             onChange={(e) => setExplanation(e.target.value)}
             placeholder="Explain WHY this counterexample disproves the apprentice's mental model..."
-            className="mt-1.5 w-full rounded-xl border border-slate-700 bg-[#0b101d] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-line-strong bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-brand"
           />
         </div>
 
         <button
           type="submit"
           disabled={loading || !selectedOption || !counterexampleInput.trim()}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-45"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-verified px-4 py-2.5 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
         >
-          <Play className="h-3.5 w-3.5" />
-          {loading
-            ? "Verifying Against Apprentice Sandbox..."
-            : "Verify Counterexample & Upgrade Mastery"}
+          <Play aria-hidden="true" className="h-3.5 w-3.5" />
+          <span>
+            {loading
+              ? "Verifying Against Apprentice Sandbox..."
+              : "Verify Counterexample & Upgrade Mastery"}
+          </span>
         </button>
       </form>
 
       {error && (
-        <div className="mt-3 rounded-xl border border-rose-500/45 bg-rose-950/35 px-3 py-2 text-xs text-rose-200">
+        <div className="mt-3.5 rounded-lg border border-fault-line bg-fault-tint px-3.5 py-2.5 text-[13px] text-fault-ink">
           <span className="font-semibold">Verification Error: </span>
           {error}
         </div>
@@ -242,49 +250,51 @@ export function TeachBackPanel({
 
       {result && (
         <div
-          className={`mt-3 rounded-xl border p-3 text-xs ${
+          className={`mt-3.5 rounded-lg border p-3.5 text-[13px] ${
             result.passed
-              ? "border-emerald-500/45 bg-emerald-950/40 text-emerald-100"
-              : "border-amber-500/45 bg-amber-950/30 text-amber-100"
+              ? "border-verified-line bg-verified-tint text-ink"
+              : "border-pending-line bg-pending-tint text-ink"
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
             <span>
               {tb.apprenticeName}: &ldquo;{result.apprenticeReply}&rdquo;
             </span>
-            <span className="font-mono">Score {result.score}/100</span>
+            <span className="font-mono text-xs">Score {result.score}/100</span>
           </div>
-          <p className="mt-1.5 font-mono text-[11px] opacity-90">
+          <p className="mt-2 font-mono text-xs text-ink-secondary">
             {result.counterexampleFeedback}
           </p>
-          <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
-            <span className="inline-flex items-center gap-1">
+          <div className="mt-2.5 flex flex-wrap gap-3 text-xs">
+            <span className="inline-flex items-center gap-1.5">
               {result.diagnosisCorrect ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 text-verified" />
               ) : (
-                <XCircle className="h-3.5 w-3.5 text-rose-400" />
+                <XCircle aria-hidden="true" className="h-3.5 w-3.5 text-fault" />
               )}
               Root Cause Diagnosis
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1.5">
               {result.counterexampleVerified ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 text-verified" />
               ) : (
-                <XCircle className="h-3.5 w-3.5 text-rose-400" />
+                <XCircle aria-hidden="true" className="h-3.5 w-3.5 text-fault" />
               )}
-              Sandbox Counterexample Verified
+              {scenario.mode === "code"
+                ? "Sandbox Counterexample Verified"
+                : "Math Counterexample Verified"}
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1.5">
               {result.explanationSufficient ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 text-verified" />
               ) : (
-                <XCircle className="h-3.5 w-3.5 text-rose-400" />
+                <XCircle aria-hidden="true" className="h-3.5 w-3.5 text-fault" />
               )}
               Principle Transfer
             </span>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

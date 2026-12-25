@@ -5,12 +5,12 @@ import {
   Bot,
   ChevronDown,
   ChevronUp,
+  Compass,
   Cpu,
   MessageSquare,
   Send,
-  ShieldAlert,
+  ShieldBan,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import type { AgentTraceStep, GuardrailCheckResult } from "@/lib/engine/types";
 
@@ -37,10 +37,10 @@ interface Props {
 }
 
 const STATUS_BADGE: Record<AgentTraceStep["status"], string> = {
-  completed: "border-sky-500/40 bg-sky-500/15 text-sky-300",
-  verified: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
-  retried: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-  intercepted: "border-rose-500/50 bg-rose-500/20 text-rose-300",
+  completed: "border-brand-line bg-brand-tint text-brand-ink",
+  verified: "border-verified-line bg-verified-tint text-verified-ink",
+  retried: "border-pending-line bg-pending-tint text-pending-ink",
+  intercepted: "border-fault-line bg-fault-tint text-fault-ink",
 };
 
 export function MultiAgentInspector({
@@ -72,26 +72,31 @@ export function MultiAgentInspector({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-5">
       {/* Socratic Coach + Anti-Leakage Guardrail 卡片 */}
-      <div className="rounded-2xl border border-sky-500/35 bg-[#101829] p-4">
+      <section className="rounded-2xl border border-brand-line bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-sky-400" />
-            <h3 className="text-sm font-semibold text-slate-100">
+            <Compass aria-hidden="true" className="h-4 w-4 shrink-0 text-brand" />
+            <h2 className="text-base font-semibold text-ink">
               Socratic Coach (Zero-Spoiler Guardrailed)
-            </h3>
+            </h2>
           </div>
-          <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 p-0.5 text-[11px]">
+          <div
+            role="group"
+            aria-label="Scaffold depth level"
+            className="flex items-center gap-1 rounded-lg border border-line-strong bg-inset p-0.5 text-xs"
+          >
             {([1, 2, 3] as const).map((lvl) => (
               <button
                 key={lvl}
                 type="button"
+                aria-pressed={scaffoldLevel === lvl}
                 onClick={() => onChangeScaffold(lvl)}
-                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                className={`rounded-lg px-2.5 py-1 font-mono font-medium transition-colors ${
                   scaffoldLevel === lvl
-                    ? "bg-sky-500/25 text-sky-200"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "bg-brand-tint text-brand-ink"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 L{lvl}
@@ -100,91 +105,93 @@ export function MultiAgentInspector({
           </div>
         </div>
 
-        <p className="mt-2.5 text-sm leading-relaxed text-slate-100">
-          {socraticMessage}
-        </p>
+        <p className="mt-3 text-sm leading-relaxed text-ink">{socraticMessage}</p>
 
         {/* 防泄题护栏拦截实况展示 */}
         {guardrail.leakageDetected ? (
-          <div className="mt-3 rounded-xl border border-rose-500/45 bg-rose-950/30 p-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-300">
-              <ShieldAlert className="h-4 w-4" />
-              Anti-Leakage Guardrail Intercepted Spoiler Draft (Score{" "}
-              {guardrail.leakageScore})
+          <div className="mt-3.5 rounded-lg border border-fault-line bg-fault-tint p-3.5">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-fault-ink">
+              <ShieldBan aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>
+                Anti-Leakage Guardrail Intercepted Spoiler Draft (Score{" "}
+                {guardrail.leakageScore})
+              </span>
             </div>
-            <ul className="mt-1 list-disc pl-4 text-[11px] text-rose-200/90">
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-xs text-ink-secondary">
               {guardrail.reasons.map((r, i) => (
                 <li key={i}>{r}</li>
               ))}
             </ul>
             {guardrail.originalDraft && (
-              <details className="mt-2">
-                <summary className="cursor-pointer text-[11px] text-slate-400 hover:text-slate-200">
+              <details className="mt-2.5">
+                <summary className="cursor-pointer text-xs font-medium text-ink-muted hover:text-ink">
                   Inspect blocked spoiler draft
                 </summary>
-                <pre className="mt-1.5 max-h-32 overflow-auto rounded-lg bg-slate-950/90 p-2 text-[11px] text-rose-300/80 line-through">
+                <pre className="mt-2 max-h-36 overflow-auto rounded-lg border border-fault-line bg-code p-2.5 text-xs text-fault-ink line-through">
                   {guardrail.originalDraft}
                 </pre>
               </details>
             )}
           </div>
         ) : (
-          <div className="mt-3 flex items-center gap-1.5 text-[11px] text-emerald-300">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Guardrail audit passed (leakage score {guardrail.leakageScore} &lt; 0.34 threshold) — zero answer leakage.
+          <div className="mt-3.5 flex items-center gap-2 text-xs text-verified-ink">
+            <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>
+              Guardrail audit passed (leakage score {guardrail.leakageScore} &lt; 0.34 threshold) — no spoiler patterns detected.
+            </span>
           </div>
         )}
 
-        {/* 多轮苏格拉底追问交互区（全程受防泄题护栏保护） */}
-        <div className="mt-3.5 border-t border-slate-800/80 pt-3">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            <MessageSquare className="h-3.5 w-3.5 text-sky-400" />
-            Ask Socratic Coach (Guardrailed Follow-Up)
+        {/* 多轮苏格拉底追问交互区 */}
+        <div className="mt-4 border-t border-line pt-3.5">
+          <div className="flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            <MessageSquare aria-hidden="true" className="h-3.5 w-3.5 text-brand" />
+            <span>Ask Socratic Coach (Guardrailed Follow-Up)</span>
           </div>
 
           {dialogueTurns.length > 0 && (
-            <div className="mt-2 max-h-44 space-y-2 overflow-y-auto pr-1">
+            <div className="mt-2.5 max-h-52 space-y-2 overflow-y-auto pr-1">
               {dialogueTurns.map((turn) => (
                 <div
                   key={turn.id}
-                  className="space-y-1.5 rounded-xl border border-slate-800 bg-[#0b101d] p-2.5 text-xs"
+                  className="space-y-1.5 rounded-lg border border-line bg-inset p-3 text-[13px]"
                 >
-                  <div className="text-slate-300">
-                    <span className="font-semibold text-amber-300">You: </span>
+                  <div className="text-ink-secondary">
+                    <span className="font-semibold text-ink">You: </span>
                     {turn.learnerQuestion}
                   </div>
-                  <div className="text-slate-100">
-                    <span className="font-semibold text-sky-300">
+                  <div className="text-ink">
+                    <span className="font-semibold text-brand-ink">
                       Coach (L{turn.scaffoldLevel}):{" "}
                     </span>
                     {turn.coachReply}
                   </div>
                   <div
-                    className={`text-[10px] ${
+                    className={`text-xs ${
                       turn.guardrailIntercepted || turn.refusalPolicyApplied
-                        ? "text-amber-300/95"
-                        : "text-emerald-300/90"
+                        ? "text-pending-ink"
+                        : "text-verified-ink"
                     }`}
                   >
                     {turn.guardrailIntercepted
                       ? "Spoiler blocked · Rewritten as Socratic hint"
                       : turn.refusalPolicyApplied
                         ? "No-spoiler policy · Redirected to counterexample"
-                        : "Verified hint · Zero answer leakage"}
+                        : "Verified hint · No spoiler patterns detected"}
                   </div>
                 </div>
               ))}
             </div>
           )}
 
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             {quickQuestions.map((q) => (
               <button
                 key={q}
                 type="button"
                 disabled={askingFollowUp}
                 onClick={() => submitFollowUp(q)}
-                className="rounded-lg border border-slate-700/90 bg-slate-900/80 px-2 py-1 text-[11px] text-slate-300 transition hover:border-sky-400/60 hover:text-sky-200 disabled:opacity-50"
+                className="rounded-lg border border-line-strong bg-inset px-2.5 py-1.5 text-xs text-ink-secondary transition-colors hover:border-brand hover:text-brand-ink disabled:opacity-50"
               >
                 {q}
               </button>
@@ -192,7 +199,7 @@ export function MultiAgentInspector({
           </div>
 
           <form
-            className="mt-2 flex gap-2"
+            className="mt-2.5 flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               submitFollowUp();
@@ -200,100 +207,104 @@ export function MultiAgentInspector({
           >
             <input
               type="text"
+              aria-label="Follow-up question for Socratic Coach"
               value={followUpInput}
               onChange={(e) => setFollowUpInput(e.target.value)}
-              placeholder="Ask why the counterexample breaks your intuition (try asking for the answer!)..."
-              className="flex-1 rounded-xl border border-slate-700/80 bg-[#0b101d] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              placeholder="Ask why the counterexample breaks your intuition (try asking for the answer)..."
+              className="min-w-0 flex-1 rounded-lg border border-line-strong bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-brand"
             />
             <button
               type="submit"
               disabled={askingFollowUp || !followUpInput.trim()}
-              className="inline-flex items-center gap-1 rounded-xl bg-sky-500/20 px-3 py-1.5 text-xs font-semibold text-sky-200 border border-sky-500/40 transition hover:bg-sky-500/30 disabled:opacity-40"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-brand-line bg-brand-tint px-3.5 py-2 text-xs font-semibold text-brand-ink transition-colors hover:border-brand disabled:opacity-40"
             >
-              <Send className="h-3.5 w-3.5" />
-              {askingFollowUp ? "..." : "Ask"}
+              <Send aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>{askingFollowUp ? "..." : "Ask"}</span>
             </button>
           </form>
           {followUpError && (
-            <div className="mt-2 rounded-lg border border-rose-500/40 bg-rose-950/35 px-2.5 py-1.5 text-[11px] text-rose-200">
+            <div className="mt-2 rounded-lg border border-fault-line bg-fault-tint px-3 py-2 text-xs text-fault-ink">
               <span className="font-semibold">Follow-up failed: </span>
               {followUpError}
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       {/* Live 4-Agent Multi-Agent Orchestration Inspector */}
-      <div className="rounded-2xl border border-slate-800/90 bg-[#111827]/90 p-4">
+      <section className="rounded-2xl border border-line bg-surface p-5">
         <button
           type="button"
+          aria-expanded={traceExpanded}
           onClick={() => setTraceExpanded((v) => !v)}
-          className="flex w-full items-center justify-between text-left"
+          className="flex w-full items-center justify-between gap-2 rounded-lg text-left"
         >
-          <div className="flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-indigo-400" />
+          <div className="flex items-start gap-2.5">
+            <Cpu aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-100">
+              <h2 className="text-base font-semibold text-ink">
                 Live Multi-Agent Orchestration Inspector
-              </h3>
-              <p className="text-[11px] text-slate-400">
+              </h2>
+              <p className="mt-0.5 text-[13px] text-ink-muted">
                 4 specialized agents coordinated with deterministic sandbox &amp; guardrail verifiers ·{" "}
-                <span className="font-mono text-sky-300">{totalDurationMs}ms</span>
+                <span className="font-mono text-brand-ink">{totalDurationMs}ms</span>
               </p>
             </div>
           </div>
           {traceExpanded ? (
-            <ChevronUp className="h-4 w-4 text-slate-400" />
+            <ChevronUp aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-muted" />
           ) : (
-            <ChevronDown className="h-4 w-4 text-slate-400" />
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-muted" />
           )}
         </button>
 
         {traceExpanded && (
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-3.5 space-y-2.5">
             {agentTrace.map((step) => (
               <div
                 key={`${step.stepIndex}-${step.agentId}`}
-                className="rounded-xl border border-slate-800 bg-[#0b101d] p-3"
+                className="rounded-lg border border-line bg-inset p-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-md bg-indigo-500/20 font-mono text-[11px] font-bold text-indigo-300">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg border border-line-strong bg-surface font-mono text-xs font-semibold text-ink">
                       {step.stepIndex}
                     </span>
-                    <Bot className="h-3.5 w-3.5 text-slate-400" />
-                    <span className="text-xs font-semibold text-slate-100">
+                    <Bot aria-hidden="true" className="h-3.5 w-3.5 text-ink-muted" />
+                    <span className="text-[13px] font-semibold text-ink">
                       {step.agentName}
                     </span>
-                    <span className="hidden text-[11px] text-slate-400 sm:inline">
+                    <span className="hidden text-xs text-ink-muted sm:inline">
                       · {step.role}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] text-slate-400">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs text-ink-muted">
                       {step.durationMs}ms
                     </span>
                     <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${STATUS_BADGE[step.status]}`}
+                      className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase ${STATUS_BADGE[step.status]}`}
                     >
                       {step.status}
                     </span>
                   </div>
                 </div>
 
-                <p className="mt-1.5 text-xs text-slate-300">{step.outputSummary}</p>
+                <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
+                  {step.outputSummary}
+                </p>
 
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                   {step.toolsUsed.map((tool) => (
                     <span
                       key={tool}
-                      className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] text-sky-300"
+                      className="rounded-lg border border-line bg-code px-2 py-0.5 font-mono text-xs text-ink-secondary"
                     >
                       {tool}
                     </span>
                   ))}
                   {step.verifierNote && (
-                    <span className="ml-auto font-mono text-[10px] text-amber-300">
+                    <span className="ml-auto font-mono text-xs text-pending-ink">
                       [{step.verifierNote}]
                     </span>
                   )}
@@ -302,7 +313,7 @@ export function MultiAgentInspector({
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

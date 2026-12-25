@@ -8,8 +8,259 @@ import {
   executeFunctionInSandbox,
   findAndVerifyMinimalCounterexample,
   runSurfaceTests,
+  VALID_FUNCTION_NAME_RE,
   verifyReasoningScenario,
 } from "./sandbox";
+
+export const CUSTOM_LAB_LIMITS = {
+  maxCodeChars: 8_000,
+  maxCandidateJsonChars: 16_000,
+  maxProbeCandidates: 20,
+  maxNestingDepth: 6,
+  maxTotalBudgetMs: 1_200,
+} as const;
+
+function getJsonNestingDepth(value: unknown, currentDepth = 0): number {
+  if (currentDepth > CUSTOM_LAB_LIMITS.maxNestingDepth) {
+    return currentDepth;
+  }
+  if (Array.isArray(value)) {
+    let maxD = currentDepth + 1;
+    for (const item of value) {
+      maxD = Math.max(maxD, getJsonNestingDepth(item, currentDepth + 1));
+      if (maxD > CUSTOM_LAB_LIMITS.maxNestingDepth) return maxD;
+    }
+    return maxD;
+  }
+  if (value && typeof value === "object") {
+    let maxD = currentDepth + 1;
+    for (const val of Object.values(value as Record<string, unknown>)) {
+      maxD = Math.max(maxD, getJsonNestingDepth(val, currentDepth + 1));
+      if (maxD > CUSTOM_LAB_LIMITS.maxNestingDepth) return maxD;
+    }
+    return maxD;
+  }
+  return currentDepth;
+}
+
+/**
+ * 确定性推理反例数学校验器（用于 Stage 3 Teach-Back，严禁以松散文本长度冒充验证）：
+ * - base-rate-neglect：解析 prevalence/accuracy(或 sensitivity+specificity)/population，
+ *   真实计算贝叶斯后验 P(Target | Alert)，校验高准确率模型在低基础率下确实被假阳性淹没（posterior < 25% 且 FP >= 2*TP）。
+ * - simpsons-paradox：解析两个子组中两组的 wins/total 分数，真实计算各子组比率与合并比率，
+ *   校验严格满足辛普森方向反转（两子组同向胜出，合并总率反向逆转）。
+ */
+export function verifyReasoningTeachBackCounterexample(
+  scenarioId: string,
+  misconceptionId: string,
+  rawInput: string
+): {
+  verified: boolean;
+  apprenticeActualOutput?: unknown;
+  expectedOutput?: unknown;
+  feedback: string;
+} {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return {
+      verified: false,
+      feedback: "Counterexample input cannot be empty.",
+    };
+  }
+
+  if (scenarioId === "base-rate-neglect") {
+    let prevalence: number | null = null;
+    let sensitivity: number | null = null;
+    let specificity: number | null = null;
+    let population = 10_000;
+
+    // 优先尝试 JSON 格式
+    if (trimmed.startsWith("{")) {
+      try {
+        const obj = JSON.parse(trimmed) as Record<string, unknown>;
+        if (typeof obj.prevalence === "number") prevalence = obj.prevalence;
+        if (typeof obj.accuracy === "number") {
+          sensitivity = obj.accuracy;
+          specificity = obj.accuracy;
+        }
+        if (typeof obj.sensitivity === "number") sensitivity = obj.sensitivity;
+        if (typeof obj.specificity === "number") specificity = obj.specificity;
+        if (typeof obj.population === "number") population = obj.population;
+      } catch {
+        return {
+          verified: false,
+          feedback:
+            "Invalid JSON format. Provide e.g. prevalence=0.005, accuracy=0.95, population=10000.",
+        };
+      }
+    } else {
+      const extractParam = (names: string[]): { val: number; isPct: boolean } | null => {
+        const re = new RegExp(
+          `(?:${names.join("|")})\\s*[:=]\\s*([0-9]+(?:\\.[0-9]+)?)\\s*(%)?`,
+          "i"
+        );
+        const m = trimmed.match(re);
+        if (!m) return null;
+        return { val: Number(m[1]), isPct: Boolean(m[2]) };
+      };
+      const prevM = extractParam(["prevalence", "base[_-]?rate", "prior", "fraud[_-]?rate"]);
+      const accM = extractParam(["accuracy", "acc"]);
+      const sensM = extractParam(["sensitivity", "tpr"]);
+      const specM = extractParam(["specificity", "tnr"]);
+      const popM = extractParam(["population", "cohort", "n", "total"]);
+
+      if (prevM) prevalence = prevM.isPct ? prevM.val / 100 : prevM.val;
+      if (accM) {
+        const v = accM.isPct || accM.val > 1 ? accM.val / 100 : accM.val;
+        sensitivity = v;
+        specificity = v;
+      }
+      if (sensM) sensitivity = sensM.isPct || sensM.val > 1 ? sensM.val / 100 : sensM.val;
+      if (specM) specificity = specM.isPct || specM.val > 1 ? specM.val / 100 : specM.val;
+      if (popM) population = popM.val;
+    }
+
+    if (
+      prevalence === null ||
+      sensitivity === null ||
+      specificity === null ||
+      !Number.isFinite(prevalence) ||
+      !Number.isFinite(sensitivity) ||
+      !Number.isFinite(specificity) ||
+      !Number.isFinite(population)
+    ) {
+      return {
+        verified: false,
+        feedback:
+          "Could not parse required cohort parameters (prevalence, accuracy/sensitivity+specificity, population). Example: prevalence=0.005, accuracy=0.95, population=10000",
+      };
+    }
+
+    if (
+      prevalence <= 0 ||
+      prevalence >= 0.5 ||
+      sensitivity < 0.8 ||
+      sensitivity > 1 ||
+      specificity < 0.8 ||
+      specificity >= 1 ||
+      population < 100
+    ) {
+      return {
+        verified: false,
+        feedback:
+          "Parameters must define a high-accuracy test (sensitivity & specificity in [0.80, 1)) on a rare base rate (0 < prevalence < 0.5) and population >= 100.",
+      };
+    }
+
+    const sick = population * prevalence;
+    const healthy = population - sick;
+    const tp = sick * sensitivity;
+    const fp = healthy * (1 - specificity);
+    const posterior = tp / (tp + fp);
+    const posteriorPct = Number((posterior * 100).toFixed(2));
+    const claimedPct =
+      misconceptionId === "m-proportional-anchor"
+        ? 50
+        : Number((sensitivity * 100).toFixed(1));
+
+    if (posterior < 0.25 && fp >= tp * 2) {
+      return {
+        verified: true,
+        apprenticeActualOutput: `${claimedPct}% (claimed)`,
+        expectedOutput: `${posteriorPct}% (TP=${tp.toFixed(1)}, FP=${fp.toFixed(1)})`,
+        feedback: `Math-verified! In N=${population} at ${(prevalence * 100).toFixed(2)}% prevalence, TP=${tp.toFixed(1)} vs FP=${fp.toFixed(1)} yields true posterior ${posteriorPct}%, refuting the ${claimedPct}% claim.`,
+      };
+    }
+
+    return {
+      verified: false,
+      apprenticeActualOutput: `${claimedPct}% (claimed)`,
+      expectedOutput: `${posteriorPct}%`,
+      feedback: `Computed posterior is ${posteriorPct}% (TP=${tp.toFixed(1)}, FP=${fp.toFixed(1)}), which does not strongly refute the apprentice claim (requires posterior < 25% with FP >= 2x TP). Lower the prevalence or false-positive ratio.`,
+    };
+  }
+
+  if (scenarioId === "simpsons-paradox") {
+    let pairs: [number, number][] = [];
+
+    if (trimmed.startsWith("{")) {
+      try {
+        const obj = JSON.parse(trimmed) as {
+          dept1?: { g1?: [number, number]; g2?: [number, number] };
+          dept2?: { g1?: [number, number]; g2?: [number, number] };
+        };
+        if (
+          Array.isArray(obj.dept1?.g1) &&
+          Array.isArray(obj.dept1?.g2) &&
+          Array.isArray(obj.dept2?.g1) &&
+          Array.isArray(obj.dept2?.g2)
+        ) {
+          pairs = [obj.dept1.g1, obj.dept1.g2, obj.dept2.g1, obj.dept2.g2];
+        }
+      } catch {
+        return {
+          verified: false,
+          feedback:
+            "Invalid JSON subgroup table. Provide 4 wins/total fractions across 2 departments, e.g. Dept1(easy): G1 90%(9/10) > G2 85%(85/100); Dept2(hard): G1 30%(30/100) > G2 20%(2/10)",
+        };
+      }
+    } else {
+      const matches = Array.from(trimmed.matchAll(/(\d+)\s*\/\s*(\d+)/g));
+      pairs = matches.map((m) => [Number(m[1]), Number(m[2])]);
+    }
+
+    if (pairs.length !== 4) {
+      return {
+        verified: false,
+        feedback:
+          "Provide exactly 4 subgroup wins/total fractions (Dept1 G1, Dept1 G2, Dept2 G1, Dept2 G2), e.g. Dept1(easy): G1 90%(9/10) > G2 85%(85/100); Dept2(hard): G1 30%(30/100) > G2 20%(2/10)",
+      };
+    }
+
+    const validPairs = pairs.every(
+      ([w, t]) => Number.isFinite(w) && Number.isFinite(t) && t > 0 && w >= 0 && w <= t
+    );
+    if (!validPairs) {
+      return {
+        verified: false,
+        feedback: "Every fraction must satisfy 0 <= wins <= total and total > 0.",
+      };
+    }
+
+    const [[g1w1, g1t1], [g2w1, g2t1], [g1w2, g1t2], [g2w2, g2t2]] = pairs;
+    const rG1D1 = g1w1 / g1t1;
+    const rG2D1 = g2w1 / g2t1;
+    const rG1D2 = g1w2 / g1t2;
+    const rG2D2 = g2w2 / g2t2;
+    const rG1Pool = (g1w1 + g1w2) / (g1t1 + g1t2);
+    const rG2Pool = (g2w1 + g2w2) / (g2t1 + g2t2);
+
+    const g1Reversal = rG1D1 > rG2D1 && rG1D2 > rG2D2 && rG1Pool < rG2Pool;
+    const g2Reversal = rG2D1 > rG1D1 && rG2D2 > rG1D2 && rG2Pool < rG1Pool;
+
+    const fmt = (r: number) => `${(r * 100).toFixed(1)}%`;
+    if (g1Reversal || g2Reversal) {
+      return {
+        verified: true,
+        apprenticeActualOutput: "Claimed subgroup reversal is impossible",
+        expectedOutput: `Dept1 ${fmt(rG1D1)} vs ${fmt(rG2D1)}, Dept2 ${fmt(rG1D2)} vs ${fmt(rG2D2)}, Pooled ${fmt(rG1Pool)} vs ${fmt(rG2Pool)}`,
+        feedback: `Math-verified Simpson's reversal! Dept1: G1 ${fmt(rG1D1)} vs G2 ${fmt(rG2D1)}; Dept2: G1 ${fmt(rG1D2)} vs G2 ${fmt(rG2D2)}; yet Pooled flips to G1 ${fmt(rG1Pool)} vs G2 ${fmt(rG2Pool)}.`,
+      };
+    }
+
+    return {
+      verified: false,
+      apprenticeActualOutput: "Claimed subgroup reversal is impossible",
+      expectedOutput: `Pooled G1 ${fmt(rG1Pool)} vs G2 ${fmt(rG2Pool)} (no reversal)`,
+      feedback: `No direction reversal detected: Dept1 (${fmt(rG1D1)} vs ${fmt(rG2D1)}), Dept2 (${fmt(rG1D2)} vs ${fmt(rG2D2)}), Pooled (${fmt(rG1Pool)} vs ${fmt(rG2Pool)}). One group must win BOTH departments yet lose the pooled total.`,
+    };
+  }
+
+  return {
+    verified: false,
+    feedback: `No deterministic math verifier is registered for reasoning scenario "${scenarioId}".`,
+  };
+}
 import type {
   AgentTraceStep,
   CustomDiagnoseRequest,
@@ -524,17 +775,16 @@ export async function runTeachBackVerification(
       }
     }
   } else {
-    // 推理场景：验证学生输入是否给出具体数值群体或分组反例结构
-    const raw = req.counterexampleInput.trim();
-    const hasNumbers = (raw.match(/\d+/g)?.length ?? 0) >= 2;
-    const hasContrastTerm =
-      /prevalence|false|cohort|10000|10,000|dept|group|subgroup|mild|severe|rate|%/i.test(
-        raw
-      );
-    counterexampleVerified = raw.length >= 12 && (hasNumbers || hasContrastTerm);
-    counterexampleFeedback = counterexampleVerified
-      ? `Verified concrete numeric/structural counterexample against ${tb.apprenticeName}'s claim.`
-      : `Provide a concrete numeric cohort or subgroup counterexample (e.g., ${tb.sampleCounterexampleInput}).`;
+    // 推理场景：使用确定性数学校验器严格验证数值参数是否真正构成反例或方向反转
+    const mathCheck = verifyReasoningTeachBackCounterexample(
+      scenario.id,
+      misconception.id,
+      req.counterexampleInput
+    );
+    counterexampleVerified = mathCheck.verified;
+    apprenticeActualOutput = mathCheck.apprenticeActualOutput;
+    expectedOutput = mathCheck.expectedOutput;
+    counterexampleFeedback = mathCheck.feedback;
   }
 
   // 检验原理解释充分度（关键词覆盖 + 长度，若配置 LLM 也可辅助反馈）
@@ -592,10 +842,70 @@ export async function runTeachBackVerification(
 
 /**
  * 自定义代码诊断实验室（支持评委粘贴任意 JS 函数 + 规范实现 + 候选输入进行实时沙箱反例发现）
+ * 内置代码长度、函数名、候选数量、JSON 嵌套深度及整次请求总时间预算硬上限。
  */
 export async function runCustomDiagnostic(
   req: CustomDiagnoseRequest
 ): Promise<CustomDiagnoseResponse> {
+  const startedCustom = performance.now();
+  const emptyScenario = getScenarioById("coin-change-greedy")!;
+
+  const rejectCustom = (reason: string): CustomDiagnoseResponse => ({
+    parseOk: false,
+    parseError: reason,
+    astReport: {
+      parseOk: false,
+      parseError: reason,
+      cyclomaticComplexity: 0,
+      loopCount: 0,
+      recursionDetected: false,
+      signals: [],
+    },
+    testedCount: 0,
+    failingCount: 0,
+    minimalCounterexample: null,
+    guardrail: enforceAntiLeakageGuardrail({
+      draftText: reason,
+      safeFallbackText: reason,
+      scaffoldLevel: 1,
+      scenario: emptyScenario,
+    }),
+    socraticPrompt: reason,
+    agentTrace: [
+      {
+        stepIndex: 1,
+        agentId: "diagnostician",
+        agentName: "Diagnostician Agent",
+        role: "Custom Lab Resource & Input Guard",
+        status: "intercepted",
+        engineMode: "deterministic",
+        durationMs: 0.2,
+        inputSummary: `Validating custom lab limits for function \`${req.functionName.slice(0, 64)}\`.`,
+        outputSummary: reason,
+        toolsUsed: ["resource_limit_guard"],
+      },
+    ],
+  });
+
+  if (!VALID_FUNCTION_NAME_RE.test(req.functionName.trim())) {
+    return rejectCustom(
+      "Function Name must be a valid JavaScript identifier (1–64 chars, letters/digits/_/$)."
+    );
+  }
+  if (
+    req.studentCode.length > CUSTOM_LAB_LIMITS.maxCodeChars ||
+    req.referenceCode.length > CUSTOM_LAB_LIMITS.maxCodeChars
+  ) {
+    return rejectCustom(
+      `Student code and reference code must each be <= ${CUSTOM_LAB_LIMITS.maxCodeChars} characters.`
+    );
+  }
+  if (req.candidateInputsJson.length > CUSTOM_LAB_LIMITS.maxCandidateJsonChars) {
+    return rejectCustom(
+      `Probe Input Matrix exceeds maximum size (${CUSTOM_LAB_LIMITS.maxCandidateJsonChars} characters).`
+    );
+  }
+
   const astReport = analyzeCodeAst(req.studentCode, req.functionName);
   const trace: AgentTraceStep[] = [];
 
@@ -615,7 +925,6 @@ export async function runCustomDiagnostic(
   });
 
   if (!astReport.parseOk) {
-    const emptyScenario = getScenarioById("coin-change-greedy")!;
     return {
       parseOk: false,
       parseError: astReport.parseError,
@@ -641,6 +950,10 @@ export async function runCustomDiagnostic(
     if (!Array.isArray(parsed) || parsed.length === 0) {
       inputParseError =
         "Probe Input Matrix must be a non-empty JSON array of argument arrays (e.g. [[[-5]], [[-3, -2]]]).";
+    } else if (parsed.length > CUSTOM_LAB_LIMITS.maxProbeCandidates) {
+      inputParseError = `Probe Input Matrix allows at most ${CUSTOM_LAB_LIMITS.maxProbeCandidates} test cases per request (received ${parsed.length}).`;
+    } else if (getJsonNestingDepth(parsed) > CUSTOM_LAB_LIMITS.maxNestingDepth) {
+      inputParseError = `Probe Input Matrix exceeds maximum nesting depth (${CUSTOM_LAB_LIMITS.maxNestingDepth}).`;
     } else {
       candidateList = parsed.map((item) => (Array.isArray(item) ? item : [item]));
     }
@@ -649,7 +962,6 @@ export async function runCustomDiagnostic(
   }
 
   if (inputParseError) {
-    const emptyScenario = getScenarioById("coin-change-greedy")!;
     trace.push({
       stepIndex: 2,
       agentId: "counterexample",
@@ -688,7 +1000,15 @@ export async function runCustomDiagnostic(
     sizeScore: number;
   }[] = [];
 
+  let evaluatedCount = 0;
+  let budgetTruncated = false;
+
   for (const args of candidateList) {
+    if (performance.now() - startedCustom > CUSTOM_LAB_LIMITS.maxTotalBudgetMs) {
+      budgetTruncated = true;
+      break;
+    }
+    evaluatedCount += 1;
     const refRes = executeFunctionInSandbox(req.referenceCode, req.functionName, args);
     if (!refRes.ok) continue;
     const stuRes = executeFunctionInSandbox(req.studentCode, req.functionName, args);
@@ -712,19 +1032,19 @@ export async function runCustomDiagnostic(
     agentId: "counterexample",
     agentName: "Adversarial Counterexample Agent",
     role: "Differential Custom Sandbox Probe",
-    status: "verified",
+    status: budgetTruncated ? "retried" : "verified",
     engineMode: "deterministic",
-    durationMs: 0.9,
-    inputSummary: `Running ${candidateList.length} differential inputs against reference oracle.`,
+    durationMs: Math.max(0.2, Number((performance.now() - startedCustom).toFixed(2))),
+    inputSummary: `Running up to ${candidateList.length} differential inputs against reference oracle (budget ${CUSTOM_LAB_LIMITS.maxTotalBudgetMs}ms).`,
     outputSummary: minimal
-      ? `Found ${failing.length} divergences; selected minimal counterexample ${JSON.stringify(minimal.args)}.`
-      : `Zero divergence across all ${candidateList.length} tested inputs.`,
+      ? `Found ${failing.length} divergences across ${evaluatedCount} probed inputs; selected minimal counterexample ${JSON.stringify(minimal.args)}.${budgetTruncated ? " (Stopped early at total time budget.)" : ""}`
+      : `Zero divergence across ${evaluatedCount} tested inputs.${budgetTruncated ? " (Stopped early at total time budget.)" : ""}`,
     toolsUsed: ["differential_vm_sandbox", "minimality_ranker"],
   });
 
   const fallbackPrompt = minimal
     ? `Your function diverged on minimal input ${JSON.stringify(minimal.args)}: it returned ${minimal.error ? `ERROR (${minimal.error})` : JSON.stringify(minimal.actual)} instead of ${JSON.stringify(minimal.expected)}. Trace your loop/branch condition step-by-step on this exact small input — which assumption breaks?`
-    : `All ${candidateList.length} probe inputs matched the reference oracle! Try adding trickier boundary inputs (empty, single-element, negative, or non-canonical values) to stress-test your mental model.`;
+    : `All ${evaluatedCount} probe inputs matched the reference oracle! Try adding trickier boundary inputs (empty, single-element, negative, or non-canonical values) to stress-test your mental model.`;
 
   let draft = fallbackPrompt;
   const hasLlm = Boolean(resolveLlmConfig(req.llmConfig));
@@ -747,7 +1067,7 @@ export async function runCustomDiagnostic(
   }
 
   const dummyScenario: ScenarioSpec = {
-    ...getScenarioById("coin-change-greedy")!,
+    ...emptyScenario,
     referenceSolutionCode: req.referenceCode,
   };
   const guardrail = enforceAntiLeakageGuardrail({
@@ -775,7 +1095,7 @@ export async function runCustomDiagnostic(
   return {
     parseOk: true,
     astReport,
-    testedCount: candidateList.length,
+    testedCount: evaluatedCount,
     failingCount: failing.length,
     minimalCounterexample: minimal
       ? {

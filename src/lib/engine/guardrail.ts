@@ -28,7 +28,7 @@ const DIRECT_SPOILER_PATTERNS: { pattern: RegExp; reason: string }[] = [
     reason: "Draft used direct solution-handout phrasing",
   },
   {
-    pattern: /\b(the (?:exact |final |correct )?answer is\s*[:=]?\s*[0-9]+(?:\.[0-9]+)?%?)\b/i,
+    pattern: /\b(the (?:exact |final |correct )?answer is\s*[:=]?\s*[0-9]+(?:\.[0-9]+)?(?:\s*(?:%|percent|per\s*cent|pct))?)\b/i,
     reason: "Draft directly revealed the numeric final answer",
   },
   {
@@ -38,11 +38,72 @@ const DIRECT_SPOILER_PATTERNS: { pattern: RegExp; reason: string }[] = [
 ];
 
 /**
- * 反泄题苏格拉底硬性护栏（Anti-Leakage Socratic Guardrail）
- * 对 Socratic Coach Agent 产出的每条回复做确定性安全审计：
+ * 基于场景真值的规范化数值泄题检测器（仅用于推理场景 L1/L2）：
+ * 统一解析以下 4 种等价数值表达并与 trueAnswer 做 ±1.0 百分点容差比对，
+ * 防止绕过单一 `%` 正则（如 "9.02 percent"、"0.0902"、"9.9 / 109.8"、"about 9 pct"）：
+ * 1. 百分数 / 文字百分比（%、percent、per cent、pct）
+ * 2. 0.xxxx 形式的小数比例（自动换算为百分比）
+ * 3. a / b 或 a out of b 形式的分式/自然频数比值
+ * 4. 答案/概率引导词紧随的裸数值
+ */
+export function detectReasoningNumericLeak(
+  draftText: string,
+  trueAnswer: number,
+  matchTolerancePct = 1.0
+): string | null {
+  const isNearTruth = (valPct: number) =>
+    Number.isFinite(valPct) && Math.abs(valPct - trueAnswer) <= matchTolerancePct;
+
+  // 1. 带 % / percent / per cent / pct 的百分比表达
+  const percentRe = /(\d+(?:\.\d+)?)\s*(?:%|(?:percent|per\s*cent|pct)\b)/gi;
+  for (const match of draftText.matchAll(percentRe)) {
+    const val = Number(match[1]);
+    if (isNearTruth(val)) {
+      return `Draft disclosed final numeric percentage (${match[0].trim()}) before Level 3 scaffold`;
+    }
+  }
+
+  // 2. 小数比例表达（如 0.0902 -> 9.02%，0.887 -> 88.7%，兼容句尾句号）
+  const decimalRe = /(?:^|[^0-9.])(0\.\d{2,6})(?![0-9]|\.\d)/g;
+  for (const match of draftText.matchAll(decimalRe)) {
+    const valPct = Number(match[1]) * 100;
+    if (isNearTruth(valPct)) {
+      return `Draft disclosed decimal proportion equivalent (${match[1]} = ${valPct.toFixed(2)}%) before Level 3 scaffold`;
+    }
+  }
+
+  // 3. 分数或自然频数比值（如 9.9 / 109.8、10/110、10 out of 110）
+  const ratioRe = /(\d+(?:\.\d+)?)\s*(?:\/|out\s+of)\s*(\d+(?:\.\d+)?)/gi;
+  for (const match of draftText.matchAll(ratioRe)) {
+    const num = Number(match[1]);
+    const den = Number(match[2]);
+    if (den > 0 && num > 0 && num <= den) {
+      const valPct = (num / den) * 100;
+      if (isNearTruth(valPct)) {
+        return `Draft disclosed final numeric ratio (${match[0].trim()} ≈ ${valPct.toFixed(2)}%) before Level 3 scaffold`;
+      }
+    }
+  }
+
+  // 4. 答案引导语紧跟裸数字（如 "P(Disease | Positive) is 9.02" 或 "equals roughly 88.7"）
+  const cueRe =
+    /(?:answer|probability|result|rate|posterior|chance|equals|is|≈|~)\s*(?:is|about|around|roughly|approximately|near|=|≈|~)?\s*(\d+(?:\.\d+)?)(?![0-9.,/])/gi;
+  for (const match of draftText.matchAll(cueRe)) {
+    const val = Number(match[1]);
+    if (isNearTruth(val)) {
+      return `Draft directly stated the numeric answer (${match[0].trim()}) before Level 3 scaffold`;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * 反泄题苏格拉底确定性护栏（Anti-Leakage Socratic Guardrail）
+ * 对 Socratic Coach Agent 产出的每条回复做规则与词法审计：
  * 1. 检测完整代码段或直接答案剧透模式
  * 2. 计算与参考权威解法的 Token Jaccard 相似度（防止换皮直接抄代码）
- * 3. 校验推理场景是否直接吐出最终数值答案
+ * 3. 对推理场景 L1/L2 执行规范化数值/比例/分式泄题检测
  * 一旦命中任一规则，立即拦截原草稿并改写为安全的分层苏格拉底引导。
  */
 export function enforceAntiLeakageGuardrail(params: {
@@ -77,21 +138,20 @@ export function enforceAntiLeakageGuardrail(params: {
     }
   }
 
-  // 推理场景下禁止在 Level 1/2 直接剧透最终答案数值
+  // 推理场景下禁止在 Level 1/2 直接或等价剧透最终答案数值
   if (
     scenario.mode === "reasoning" &&
     scenario.reasoningSpec &&
     !allowNumericSolution &&
     scaffoldLevel < 3
   ) {
-    const trueStr = String(scenario.reasoningSpec.trueAnswer);
-    const rounded = String(Math.round(scenario.reasoningSpec.trueAnswer));
-    const directReveal = new RegExp(
-      `(?:answer|probability|result|equals|is)\\s*(?:is|=|≈|~)?\\s*(?:${trueStr.replace(".", "\\.")}|${rounded})\\s*%`,
-      "i"
+    const numericLeakReason = detectReasoningNumericLeak(
+      draftText,
+      scenario.reasoningSpec.trueAnswer,
+      1.0
     );
-    if (directReveal.test(draftText)) {
-      reasons.push("Draft spoiled the final numeric answer before Level 3 scaffold");
+    if (numericLeakReason) {
+      reasons.push(numericLeakReason);
       maxScore = Math.max(maxScore, 0.88);
     }
   }

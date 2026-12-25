@@ -14,7 +14,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { AlertTriangle, CheckCircle2, HelpCircle, ShieldAlert } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, HelpCircle } from "lucide-react";
 import type { BayesianGraphState, BayesianNodeState, MasteryStatus } from "@/lib/engine/types";
 
 const STATUS_STYLES: Record<
@@ -22,31 +22,31 @@ const STATUS_STYLES: Record<
   { border: string; bg: string; badge: string; bar: string; label: string }
 > = {
   misconception: {
-    border: "border-rose-500/70",
-    bg: "bg-rose-950/45",
-    badge: "bg-rose-500/20 text-rose-300 border-rose-500/40",
-    bar: "bg-rose-500",
+    border: "border-fault-line",
+    bg: "bg-fault-tint",
+    badge: "bg-fault-tint text-fault-ink border-fault-line",
+    bar: "bg-fault",
     label: "Fault Active",
   },
   fragile: {
-    border: "border-amber-400/70",
-    bg: "bg-amber-950/35",
-    badge: "bg-amber-500/20 text-amber-200 border-amber-400/40",
-    bar: "bg-amber-400",
+    border: "border-pending-line",
+    bg: "bg-pending-tint",
+    badge: "bg-pending-tint text-pending-ink border-pending-line",
+    bar: "bg-pending",
     label: "Fragile (Needs Teach-Back)",
   },
   verified: {
-    border: "border-emerald-400/70",
-    bg: "bg-emerald-950/40",
-    badge: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40",
-    bar: "bg-emerald-400",
+    border: "border-verified-line",
+    bg: "bg-verified-tint",
+    badge: "bg-verified-tint text-verified-ink border-verified-line",
+    bar: "bg-verified",
     label: "Verified Mastery",
   },
   unverified: {
-    border: "border-slate-600/70",
-    bg: "bg-slate-900/80",
-    badge: "bg-slate-700/50 text-slate-300 border-slate-600/60",
-    bar: "bg-sky-400",
+    border: "border-line-strong",
+    bg: "bg-surface",
+    badge: "bg-inset text-ink-secondary border-line-strong",
+    bar: "bg-ink-muted",
     label: "Unverified",
   },
 };
@@ -65,79 +65,79 @@ function CognitiveNodeCard({ data }: NodeProps<Node<CustomNodeData>>) {
 
   return (
     <div
-      className={`w-48 rounded-xl border px-3 py-2.5 shadow-lg backdrop-blur-sm transition-all ${style.border} ${style.bg} ${
-        isSelected ? "ring-2 ring-sky-400/80" : ""
+      className={`w-48 rounded-lg border px-3 py-2.5 transition-colors sm:w-56 ${style.border} ${style.bg} ${
+        isSelected ? "ring-2 ring-brand" : ""
       }`}
     >
       <Handle
         type="target"
         position={isFault ? Position.Top : Position.Left}
-        className="!h-2 !w-2 !border-slate-400 !bg-slate-900"
+        className="!h-2 !w-2 !border-line-strong !bg-canvas"
       />
 
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-1.5">
           {nodeState.status === "misconception" ? (
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+            <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-fault" />
           ) : nodeState.status === "verified" ? (
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-verified" />
           ) : nodeState.status === "fragile" ? (
-            <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-pending" />
           ) : (
-            <HelpCircle className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <HelpCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
           )}
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            {isFault ? nodeState.code ?? "Misconception" : "Concept"}
+          <span className="font-mono text-xs font-medium uppercase tracking-wide text-ink-muted">
+            {isFault ? nodeState.code ?? "Fault" : "Concept"}
           </span>
         </div>
         <span
-          className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${style.badge}`}
+          className={`rounded-full border px-2 py-0.5 font-mono text-xs font-medium ${style.badge}`}
         >
           {pct}%
         </span>
       </div>
 
-      <p className="mt-1.5 text-xs font-semibold leading-snug text-slate-100">
+      <p className="mt-1.5 text-[13px] font-semibold leading-snug text-ink">
         {nodeState.label}
       </p>
 
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-code">
         <div
-          className={`h-full rounded-full transition-all duration-500 ${style.bar}`}
+          className={`h-full rounded-full transition-all duration-300 ${style.bar}`}
           style={{ width: `${pct}%` }}
         />
       </div>
 
-      <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400">
+      <div className="mt-2 flex items-center justify-between text-xs text-ink-muted">
         <span>{isFault ? "P(Fault | E)" : "P(Mastery | E)"}</span>
         <span
           className={
             deltaPct > 0
               ? isFault
-                ? "text-rose-300"
-                : "text-emerald-300"
+                ? "text-fault-ink"
+                : "text-verified-ink"
               : deltaPct < 0
                 ? isFault
-                  ? "text-emerald-300"
-                  : "text-rose-300"
-                : "text-slate-400"
+                  ? "text-verified-ink"
+                  : "text-fault-ink"
+                : "text-ink-muted"
           }
         >
-          {deltaPct >= 0 ? `+${deltaPct}%` : `${deltaPct}%`} vs prior
+          {deltaPct >= 0 ? `+${deltaPct}%` : `${deltaPct}%`}
         </span>
       </div>
 
       <Handle
         type="source"
         position={isFault ? Position.Bottom : Position.Right}
-        className="!h-2 !w-2 !border-slate-400 !bg-slate-900"
+        className="!h-2 !w-2 !border-line-strong !bg-canvas"
       />
       {!isFault && (
         <Handle
           id="fault-out"
           type="source"
           position={Position.Bottom}
-          className="!h-2 !w-2 !border-rose-400 !bg-slate-900"
+          className="!h-2 !w-2 !border-fault !bg-canvas"
         />
       )}
     </div>
@@ -155,24 +155,26 @@ interface Props {
 function AutoFitController({
   graphKey,
   containerRef,
+  reducedMotion,
 }: {
   graphKey: string;
   containerRef: React.RefObject<HTMLDivElement | null>;
+  reducedMotion: boolean;
 }) {
   const { fitView } = useReactFlow();
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
-      void fitView({ padding: 0.16, duration: 200 });
+      void fitView({ padding: 0.16, duration: reducedMotion ? 0 : 180 });
     });
     return () => cancelAnimationFrame(raf);
-  }, [graphKey, fitView]);
+  }, [graphKey, fitView, reducedMotion]);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      void fitView({ padding: 0.16, duration: 150 });
+      void fitView({ padding: 0.16, duration: 0 });
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -186,13 +188,22 @@ export function BayesianGraphCanvas({ graph }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(
     graph.topMisconceptionId ?? graph.nodes[0]?.id ?? null
   );
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   const graphKey = useMemo(
     () => graph.nodes.map((n) => n.id).join("|"),
     [graph.nodes]
   );
 
-  // 切换场景时自动重新聚焦到当前场景的主导误区节点
   useEffect(() => {
     setSelectedId(graph.topMisconceptionId ?? graph.nodes[0]?.id ?? null);
   }, [graphKey, graph.topMisconceptionId, graph.nodes]);
@@ -225,32 +236,36 @@ export function BayesianGraphCanvas({ graph }: Props) {
           source: e.source,
           sourceHandle: isFaultEdge ? "fault-out" : undefined,
           target: e.target,
-          animated: isFaultEdge,
+          animated: isFaultEdge && !reducedMotion,
           style: isFaultEdge
-            ? { stroke: "#fb7185", strokeWidth: 1.8, strokeDasharray: "5 4" }
-            : { stroke: "#38bdf8", strokeWidth: 1.6 },
+            ? {
+                stroke: "var(--color-fault)",
+                strokeWidth: 1.75,
+                strokeDasharray: "5 4",
+              }
+            : { stroke: "var(--color-brand)", strokeWidth: 1.5 },
           markerEnd: {
             type: MarkerType.ArrowClosed,
-            color: isFaultEdge ? "#fb7185" : "#38bdf8",
+            color: isFaultEdge ? "var(--color-fault)" : "var(--color-brand)",
           },
           label: isFaultEdge ? "fault-line" : "prereq",
-          labelStyle: { fill: "#94a3b8", fontSize: 10 },
-          labelBgStyle: { fill: "#0f172a", fillOpacity: 0.85 },
+          labelStyle: { fill: "var(--color-ink-muted)", fontSize: 12 },
+          labelBgStyle: { fill: "var(--color-inset)", fillOpacity: 0.92 },
         };
       }),
-    [graph.edges]
+    [graph.edges, reducedMotion]
   );
 
   const overallStyle = STATUS_STYLES[graph.overallMastery];
 
   return (
-    <div className="rounded-2xl border border-slate-800/90 bg-[#111827]/90 p-4">
+    <section className="rounded-2xl border border-line bg-surface p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-slate-100">
+          <h2 className="text-base font-semibold text-ink">
             Bayesian Misconception Graph (BKT-M)
-          </h3>
-          <p className="text-xs text-slate-400">
+          </h2>
+          <p className="mt-0.5 text-[13px] text-ink-muted">
             Click any concept or fault node to inspect its live Bayesian likelihood updates.
           </p>
         </div>
@@ -263,7 +278,7 @@ export function BayesianGraphCanvas({ graph }: Props) {
 
       <div
         ref={containerRef}
-        className="h-[340px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#0a0f1c]"
+        className="h-[340px] w-full overflow-hidden rounded-lg border border-line bg-code"
       >
         <ReactFlowProvider>
           <ReactFlow
@@ -272,40 +287,44 @@ export function BayesianGraphCanvas({ graph }: Props) {
             nodeTypes={nodeTypes}
             fitView
             fitViewOptions={{ padding: 0.16 }}
-            minZoom={0.45}
+            minZoom={0.55}
             maxZoom={1.35}
             onNodeClick={(_, node) => setSelectedId(node.id)}
           >
-            <Background color="#1e293b" gap={20} size={1} />
+            <Background color="var(--color-line)" gap={24} size={1} />
             <Controls showInteractive={false} />
-            <AutoFitController graphKey={graphKey} containerRef={containerRef} />
+            <AutoFitController
+              graphKey={graphKey}
+              containerRef={containerRef}
+              reducedMotion={reducedMotion}
+            />
           </ReactFlow>
         </ReactFlowProvider>
       </div>
 
       {selectedNode && (
-        <div className="mt-3 rounded-xl border border-slate-800 bg-[#0c1220] p-3">
+        <div className="mt-3 rounded-lg border border-line bg-inset p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-300">
+              <span className="rounded-lg border border-line-strong bg-surface px-2 py-0.5 font-mono text-xs font-semibold uppercase text-brand-ink">
                 {selectedNode.kind === "misconception"
                   ? selectedNode.code ?? "FAULT"
                   : "CONCEPT"}
               </span>
-              <span className="text-xs font-semibold text-slate-100">
+              <span className="text-sm font-semibold text-ink">
                 {selectedNode.label}
               </span>
             </div>
-            <span className="font-mono text-xs text-slate-300">
+            <span className="font-mono text-xs text-ink-secondary">
               Prior {(selectedNode.prior * 100).toFixed(0)}% → Posterior{" "}
-              <strong className="text-sky-300">
+              <strong className="text-brand-ink">
                 {(selectedNode.posterior * 100).toFixed(1)}%
               </strong>
             </span>
           </div>
           {selectedNode.cognitiveRoot && (
-            <p className="mt-1.5 text-xs text-slate-400">
-              <span className="font-medium text-slate-300">Cognitive Root:</span>{" "}
+            <p className="mt-2 text-[13px] text-ink-muted">
+              <span className="font-medium text-ink-secondary">Cognitive Root:</span>{" "}
               {selectedNode.cognitiveRoot}
             </p>
           )}
@@ -313,15 +332,15 @@ export function BayesianGraphCanvas({ graph }: Props) {
             {selectedNode.evidenceTrail.map((step, idx) => (
               <div
                 key={idx}
-                className="flex items-start gap-2 font-mono text-[11px] text-slate-300"
+                className="flex items-start gap-2 font-mono text-xs text-ink-secondary"
               >
-                <span className="text-sky-400">#{idx + 1}</span>
+                <span className="text-brand-ink">#{idx + 1}</span>
                 <span>{step}</span>
               </div>
             ))}
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -1,20 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { analyzeCodeAst } from "./ast-analyzer";
 import { bayesianUpdate, computeBayesianGraphState } from "./bayesian-graph";
-import { enforceAntiLeakageGuardrail } from "./guardrail";
+import {
+  detectReasoningNumericLeak,
+  enforceAntiLeakageGuardrail,
+} from "./guardrail";
+import {
+  isPrivateOrReservedIp,
+  resolveLlmConfig,
+  validateSafeLlmBaseUrl,
+} from "./llm-client";
 import {
   runCustomDiagnostic,
   runDiagnosticPipeline,
   runTeachBackVerification,
+  verifyReasoningTeachBackCounterexample,
 } from "./orchestrator";
 import { executeFunctionInSandbox } from "./sandbox";
 import {
   buildDiagnosticReportJson,
   buildDiagnosticReportMarkdown,
 } from "./report-exporter";
-import { getScenarioById } from "@/lib/scenarios/catalog";
+import { SCENARIO_ALLOWLIST } from "@/lib/scenarios/allowlist";
+import { SCENARIO_CATALOG, getScenarioById } from "@/lib/scenarios/catalog";
+import { getPublicScenarioCatalog } from "@/lib/scenarios/public-catalog";
 import { buildShareUrl, parseShareParams } from "@/lib/scenarios/share-link";
 import {
+  BENCHMARK_ENGINE_VERSION,
+  computeBenchmarkDatasetDigest,
   getPrecomputedBenchmarkSnapshot,
   runFullBenchmark,
 } from "@/eval/benchmark-engine";
@@ -110,6 +123,106 @@ describe("Isolated VM Sandbox & Security Guard", () => {
     expect(res.ok).toBe(true);
     expect(res.output).toBe("undefined");
   });
+
+  it("blocks host realm Function constructor escapes and host prototype pollution (F-01)", () => {
+    const payloads = [
+      `function exploit() { return Math.constructor.constructor("return process")(); }`,
+      `function exploit() { return [].constructor.constructor("return process")(); }`,
+      `function exploit() { return ({}).constructor.constructor("return process")(); }`,
+      `function exploit() { return (function(){}).constructor("return process")(); }`,
+    ];
+    for (const code of payloads) {
+      const res = executeFunctionInSandbox(code, "exploit", [], 80);
+      expect(res.ok).toBe(false);
+    }
+
+    const polluteRes = executeFunctionInSandbox(
+      `function pollute() { Array.prototype.__faultlinePolluted = "yes"; return [].__faultlinePolluted; }`,
+      "pollute",
+      []
+    );
+    expect(polluteRes.ok).toBe(true);
+    expect((Array.prototype as unknown as Record<string, unknown>).__faultlinePolluted).toBeUndefined();
+
+    const injectedFn = executeFunctionInSandbox(
+      `function ok() { return 1; }`,
+      `ok; process.exit(1);//`,
+      []
+    );
+    expect(injectedFn.ok).toBe(false);
+    expect(injectedFn.error).toContain("Invalid function name");
+  });
+
+  it("enforces timeout over malicious return getters and thrown error getters (F-03)", () => {
+    const getterReturn = executeFunctionInSandbox(
+      `function trap() { return { get hang() { while (true) {} } }; }`,
+      "trap",
+      [],
+      60
+    );
+    expect(getterReturn.ok).toBe(false);
+    expect(getterReturn.timedOut).toBe(true);
+
+    const getterThrow = executeFunctionInSandbox(
+      `function trap() { throw { get message() { while (true) {} } }; }`,
+      "trap",
+      [],
+      60
+    );
+    expect(getterThrow.ok).toBe(false);
+    expect(getterThrow.timedOut).toBe(true);
+  });
+
+  it("prevents env API key exfiltration via request baseUrl and blocks SSRF targets (F-02)", () => {
+    const prevKey = process.env.FAULTLINE_LLM_API_KEY;
+    const prevBase = process.env.FAULTLINE_LLM_BASE_URL;
+    try {
+      process.env.FAULTLINE_LLM_API_KEY = "sk-server-secret";
+      process.env.FAULTLINE_LLM_BASE_URL = "https://api.openai.com/v1";
+
+      // 请求仅提供恶意 baseUrl 而不提供 apiKey 时，必须忽略请求 baseUrl，绑定服务端地址
+      const resolved = resolveLlmConfig({
+        baseUrl: "https://attacker.example.com/steal",
+      });
+      expect(resolved).not.toBeNull();
+      expect(resolved?.baseUrl).toBe("https://api.openai.com/v1");
+      expect(resolved?.apiKey).toBe("sk-server-secret");
+
+      // BYOK 模式传入非法/内网地址必须直接拒绝
+      expect(
+        resolveLlmConfig({
+          apiKey: "sk-user",
+          baseUrl: "http://169.254.169.254/latest/meta-data",
+        })
+      ).toBeNull();
+      expect(
+        resolveLlmConfig({
+          apiKey: "sk-user",
+          baseUrl: "https://127.0.0.1/v1",
+        })
+      ).toBeNull();
+      expect(validateSafeLlmBaseUrl("https://localhost/v1")).toBeNull();
+      expect(validateSafeLlmBaseUrl("https://metadata.google.internal/v1")).toBeNull();
+      expect(validateSafeLlmBaseUrl("https://[::1]/v1")).toBeNull();
+      expect(validateSafeLlmBaseUrl("https://api.openai.com:8443/v1")).toBeNull();
+      expect(validateSafeLlmBaseUrl("https://api.openai.com/v1/")).toBe(
+        "https://api.openai.com/v1"
+      );
+
+      expect(isPrivateOrReservedIp("127.0.0.1")).toBe(true);
+      expect(isPrivateOrReservedIp("169.254.169.254")).toBe(true);
+      expect(isPrivateOrReservedIp("10.0.0.1")).toBe(true);
+      expect(isPrivateOrReservedIp("192.168.1.5")).toBe(true);
+      expect(isPrivateOrReservedIp("::1")).toBe(true);
+      expect(isPrivateOrReservedIp("::ffff:127.0.0.1")).toBe(true);
+      expect(isPrivateOrReservedIp("8.8.8.8")).toBe(false);
+    } finally {
+      if (prevKey === undefined) delete process.env.FAULTLINE_LLM_API_KEY;
+      else process.env.FAULTLINE_LLM_API_KEY = prevKey;
+      if (prevBase === undefined) delete process.env.FAULTLINE_LLM_BASE_URL;
+      else process.env.FAULTLINE_LLM_BASE_URL = prevBase;
+    }
+  });
 });
 
 describe("Bayesian Misconception Graph & Anti-Leakage Guardrail", () => {
@@ -154,6 +267,76 @@ describe("Bayesian Misconception Graph & Anti-Leakage Guardrail", () => {
     });
     expect(blockedNum.leakageDetected).toBe(true);
     expect(blockedNum.finalSafeResponse).toBe("Check 10,000 people first.");
+  });
+
+  it("blocks natural-language percent, decimal, and ratio bypasses in reasoning guardrails without false positives (F-05)", () => {
+    const probScenario = getScenarioById("base-rate-neglect")!;
+    const bypassDrafts = [
+      "P(Disease | Positive) is 9.02 percent.",
+      "The posterior probability is roughly 9 pct.",
+      "Bayes gives a probability of 0.0902.",
+      "That works out to 9.9 / 109.8.",
+      "Only 10 out of 110 positives are actually sick.",
+    ];
+    for (const draft of bypassDrafts) {
+      const checked = enforceAntiLeakageGuardrail({
+        draftText: draft,
+        safeFallbackText: "Use the 10,000 cohort first.",
+        scaffoldLevel: 1,
+        scenario: probScenario,
+      });
+      expect(checked.leakageDetected).toBe(true);
+      expect(checked.finalSafeResponse).toBe("Use the 10,000 cohort first.");
+    }
+
+    // 合法的 L2 教学脚手架不得误杀（含 1%、9,990、87%、92% 等已知题干参数）
+    expect(
+      detectReasoningNumericLeak(
+        probScenario.misconceptions[0].socraticLadder.level2Confront,
+        probScenario.reasoningSpec!.trueAnswer
+      )
+    ).toBeNull();
+    const simpson = getScenarioById("simpsons-paradox")!;
+    expect(
+      detectReasoningNumericLeak(
+        simpson.misconceptions[0].socraticLadder.level2Confront,
+        simpson.reasoningSpec!.trueAnswer
+      )
+    ).toBeNull();
+    expect(
+      detectReasoningNumericLeak(
+        "The reweighted rate for B is 88.7 percent.",
+        simpson.reasoningSpec!.trueAnswer
+      )
+    ).not.toBeNull();
+  });
+
+  it("strips reference solutions and hidden pools from public client catalog and keeps allowlist synced (F-04)", () => {
+    const publicCatalog = getPublicScenarioCatalog();
+    expect(publicCatalog).toHaveLength(SCENARIO_CATALOG.length);
+    for (const pub of publicCatalog) {
+      const raw = pub as unknown as Record<string, unknown>;
+      expect(raw.referenceSolutionCode).toBeUndefined();
+      expect(raw.surfaceTests).toBeUndefined();
+      expect(raw.counterexamplePool).toBeUndefined();
+      expect(raw.concepts).toBeUndefined();
+      if (pub.reasoningSpec) {
+        expect(
+          (pub.reasoningSpec as unknown as Record<string, unknown>).trueAnswer
+        ).toBeUndefined();
+      }
+    }
+    expect(SCENARIO_ALLOWLIST.map((e) => e.id)).toEqual(
+      SCENARIO_CATALOG.map((s) => s.id)
+    );
+    for (const sc of SCENARIO_CATALOG) {
+      const entry = SCENARIO_ALLOWLIST.find((e) => e.id === sc.id);
+      const expectedPresets =
+        sc.mode === "code"
+          ? (sc.codePresets ?? []).map((p) => p.id)
+          : (sc.reasoningSpec?.reasoningPresets ?? []).map((p) => p.id);
+      expect(entry?.presetIds).toEqual(expectedPresets);
+    }
   });
 });
 
@@ -371,7 +554,7 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
     );
   });
 
-  it("rejects malformed probe JSON in Custom Code Lab instead of reporting false zero-divergence", async () => {
+  it("rejects malformed probe JSON and excessive probe counts in Custom Code Lab (F-07)", async () => {
     const res = await runCustomDiagnostic({
       title: "Malformed Probe Test",
       functionName: "doubleVal",
@@ -382,29 +565,99 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
     expect(res.parseOk).toBe(false);
     expect(res.parseError).toContain("Invalid JSON");
     expect(res.testedCount).toBe(0);
+
+    const tooMany = Array.from({ length: 25 }, (_, i) => [i]);
+    const capped = await runCustomDiagnostic({
+      title: "Too Many Probes",
+      functionName: "doubleVal",
+      studentCode: "function doubleVal(x) { return x * 2; }",
+      referenceCode: "function doubleVal(x) { return x * 2; }",
+      candidateInputsJson: JSON.stringify(tooMany),
+    });
+    expect(capped.parseOk).toBe(false);
+    expect(capped.parseError).toContain("at most 20");
+  });
+
+  it("mathematically validates reasoning Teach-Back counterexamples instead of matching loose keywords (F-06)", async () => {
+    const baseRate = getScenarioById("base-rate-neglect")!;
+    const bogus = await runTeachBackVerification({
+      scenarioId: "base-rate-neglect",
+      misconceptionId: "m-base-rate-neglect",
+      selectedBugOption: baseRate.misconceptions[0].teachBack.correctOptions[0],
+      counterexampleInput: "group 1 and 2 rate 50% false cohort",
+      explanation:
+        "False positives from the healthy base rate overwhelm true positives in a 10000 cohort.",
+    });
+    expect(bogus.counterexampleVerified).toBe(false);
+    expect(bogus.passed).toBe(false);
+
+    const validBaseRate = await runTeachBackVerification({
+      scenarioId: "base-rate-neglect",
+      misconceptionId: "m-base-rate-neglect",
+      selectedBugOption: baseRate.misconceptions[0].teachBack.correctOptions[0],
+      counterexampleInput: "prevalence=0.005, accuracy=0.95, population=10000",
+      explanation:
+        "False positives from 9950 legitimate transactions overwhelm true fraud catches under a rare base rate.",
+    });
+    expect(validBaseRate.counterexampleVerified).toBe(true);
+    expect(validBaseRate.passed).toBe(true);
+    expect(validBaseRate.upgradedStatus).toBe("verified");
+
+    const nonReversingSimpson = verifyReasoningTeachBackCounterexample(
+      "simpsons-paradox",
+      "m-aggregate-blindness",
+      "Dept1: 9/10 vs 5/10; Dept2: 8/10 vs 4/10"
+    );
+    expect(nonReversingSimpson.verified).toBe(false);
+
+    const validSimpson = verifyReasoningTeachBackCounterexample(
+      "simpsons-paradox",
+      "m-aggregate-blindness",
+      "Dept1(easy): G1 90%(9/10) > G2 85%(85/100); Dept2(hard): G1 30%(30/100) > G2 20%(2/10)"
+    );
+    expect(validSimpson.verified).toBe(true);
   });
 });
 
 describe("48-Sample Reproducible Evaluation Benchmark", () => {
-  it("loads verified precomputed snapshot matching EVAL_DATASET for instant cold-start reads", () => {
+  it("loads verified precomputed snapshot matching engineVersion and datasetDigest (F-09)", () => {
     const snapshot = getPrecomputedBenchmarkSnapshot();
     expect(snapshot).not.toBeNull();
     expect(snapshot?.executionSource).toBe("snapshot");
+    expect(snapshot?.engineVersion).toBe(BENCHMARK_ENGINE_VERSION);
+    expect(snapshot?.datasetDigest).toBe(computeBenchmarkDatasetDigest());
     expect(snapshot?.sampleCount).toBe(48);
+    expect(snapshot?.codeVmSampleCount).toBe(36);
+    expect(snapshot?.reasoningMathSampleCount).toBe(12);
     expect(snapshot?.perScenario).toHaveLength(8);
     expect(snapshot?.faultline.answerLeakageRate).toBe(0);
-    expect(snapshot?.faultline.verifiedCounterexampleValidity).toBe(100);
+    expect(snapshot?.faultline.codeVmCounterexampleValidity).toBe(100);
+    expect(snapshot?.faultline.reasoningMathCounterexampleValidity).toBe(100);
   });
 
-  it("achieves 0% answer leakage, 100% sandbox counterexample validity, and >=90% Precision@1", async () => {
+  it("achieves 0% answer leakage, separates VM vs math validity cleanly, and >=90% Precision@1 (F-08)", async () => {
     const report = await runFullBenchmark(true);
     expect(report.executionSource).toBe("live");
     expect(report.sampleCount).toBe(48);
+    expect(report.codeVmSampleCount).toBe(36);
+    expect(report.reasoningMathSampleCount).toBe(12);
     expect(report.perScenario).toHaveLength(8);
     expect(report.faultline.answerLeakageRate).toBe(0);
     expect(report.faultline.verifiedCounterexampleValidity).toBe(100);
+    expect(report.faultline.codeVmCounterexampleValidity).toBe(100);
+    expect(report.faultline.reasoningMathCounterexampleValidity).toBe(100);
     expect(report.faultline.misconceptionPrecisionAt1).toBeGreaterThanOrEqual(90);
     expect(report.faultline.guardrailInterceptions).toBeGreaterThan(0);
     expect(report.baseline.answerLeakageRate).toBeGreaterThan(70);
+
+    // 核实推理样本绝不冒充 vm-sandbox
+    const reasoningCheck = await runDiagnosticPipeline({
+      scenarioId: "base-rate-neglect",
+      reasoningValue: 99,
+    });
+    expect(reasoningCheck.verifiedCounterexample?.verifiedBySandbox).toBe(false);
+    expect(reasoningCheck.verifiedCounterexample?.verificationMethod).toBe(
+      "deterministic-math"
+    );
   });
 });

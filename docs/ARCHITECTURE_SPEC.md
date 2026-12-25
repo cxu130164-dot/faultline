@@ -23,14 +23,15 @@ This specification defines the non-negotiable pedagogical, security, and enginee
 ## 2. Sandbox & Security Invariants
 
 ### 2.1 Isolated VM Execution (`src/lib/engine/sandbox.ts`)
-- All untrusted learner JavaScript must run inside `node:vm` with `Object.create(null)` context, `codeGeneration: { strings: false, wasm: false }`, and a hard execution timeout (`<= 120 ms`).
-- Host globals (`process`, `require`, `globalThis`, `Buffer`, `fs`) must remain `undefined` inside the sandbox.
-- Candidate arguments passed into sandbox executions must be deep-cloned so mutating student code cannot corrupt oracle inputs.
+- All untrusted learner JavaScript must run inside `node:vm` with a blank `Object.create(null)` context (zero host objects, zero host constructors, zero host prototypes injected), `codeGeneration: { strings: false, wasm: false }`, and a hard execution timeout (`<= 120 ms`).
+- Input arguments and serialized return/error envelopes cross the VM boundary strictly as primitive JSON strings, with JSON serialization and exception stringification executed inside the timeout-protected VM realm so malicious getters cannot stall the host event loop. (For multi-tenant high-adversarial deployments beyond this educational demo, wrap execution in an OS-level microVM/container boundary.)
+- Function identifiers, code lengths, probe counts (`<= 20`), JSON nesting depth (`<= 6`), and total Custom Code Lab runtime budgets (`<= 1200 ms`) must be explicitly enforced.
 
-### 2.2 Ephemeral BYOK Credentials & Zero-PII Policy
+### 2.2 Ephemeral BYOK Credentials, SSRF Protection & Server-Side Projection
 - FaultLine must operate 100% deterministically with zero API keys configured.
 - Optional BYOK LLM keys entered in the UI must remain **strictly in transient React memory** — never serialized to `localStorage`, `sessionStorage`, URL query parameters, browser history, diagnostic exports (`.md` / `.json`), or server logs.
-- Optional server-side keys (`FAULTLINE_LLM_API_KEY`) must be loaded only from environment variables or gitignored `.env.local`.
+- Server-side `FAULTLINE_LLM_API_KEY` must **only** be paired with the server-configured `FAULTLINE_LLM_BASE_URL` (never request-supplied `baseUrl`). All outbound LLM endpoints must enforce standard HTTPS, reject loopback/private/link-local/cloud-metadata IPs (via URL + DNS resolution validation), and disable HTTP redirects (`redirect: "error"`).
+- Client components receive a server-projected `PublicScenarioSpec` stripped of `referenceSolutionCode`, hidden `surfaceTests`, `counterexamplePool`, and reasoning `trueAnswer` values (noting that the public open-source repository itself remains readable for transparency).
 
 ### 2.3 Safe Shareable URL Parameters
 - Any URL query parameter supported by the client (such as `scenario`, `preset`, or `tab`) must be strictly validated against the curated allowlists in `SCENARIO_CATALOG` and known tab IDs.
@@ -41,5 +42,6 @@ This specification defines the non-negotiable pedagogical, security, and enginee
 ## 3. Multi-Agent & Verification Invariants
 
 - All four diagnostic agents (`Diagnostician`, `Adversarial Counterexample`, `Socratic Coach`, `Guardrail & Mastery Verifier`) must emit structured `AgentTraceStep` entries with deterministic verification notes and latency measurements.
-- Every counterexample displayed in the UI must have `verifiedBySandbox === true` and non-empty `traceFrames` covering the divergence step.
+- Every counterexample displayed in the UI must declare its exact `verificationMethod` (`"vm-sandbox"` with `verifiedBySandbox === true` for code scenarios, or `"deterministic-math"` with `verifiedBySandbox === false` for probability/causal scenarios) and non-empty `traceFrames` covering the divergence step.
+- Precomputed benchmark snapshots (`eval-report.json`) must match both `engineVersion` and SHA-256 `datasetDigest` before being served on cold start.
 - Automated CI (`.github/workflows/ci.yml`) must pass `npm run typecheck`, `npm test`, `npm run eval`, and `npm run build` on every pull request.

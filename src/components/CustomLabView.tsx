@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, Code2, Flame, Play, ShieldCheck } from "lucide-react";
+import {
+  AlertTriangle,
+  Code2,
+  Flame,
+  Play,
+  ShieldCheck,
+  Terminal,
+} from "lucide-react";
 import type { CustomDiagnoseResponse, LlmConfig } from "@/lib/engine/types";
 
 interface Props {
@@ -90,182 +97,222 @@ export function CustomLabView({ llmConfig }: Props) {
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       <form
         onSubmit={handleRun}
-        className="space-y-4 rounded-2xl border border-slate-800/90 bg-[#111827]/90 p-5 lg:col-span-7"
+        className="space-y-4 rounded-2xl border border-line bg-surface p-5 lg:col-span-7"
       >
-        <div className="flex items-center gap-2">
-          <Code2 className="h-5 w-5 text-sky-400" />
+        <div className="flex items-start gap-2.5">
+          <Code2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
           <div>
-            <h2 className="text-base font-semibold text-slate-100">
+            <h2 className="text-base font-semibold text-ink">
               Custom Differential Sandbox &amp; AST Lab
             </h2>
-            <p className="text-xs text-slate-400">
-              Paste any JavaScript student function + reference oracle + probe inputs to automatically discover the smallest counterexample.
+            <p className="mt-0.5 text-[13px] text-ink-muted">
+              Paste any JavaScript student function + reference oracle + probe inputs (up to 20 cases, 120ms VM timeout per run) to automatically discover the smallest counterexample.
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="text-xs font-medium text-slate-300">Problem Title</label>
+            <label htmlFor="custom-title" className="text-xs font-medium text-ink-secondary">
+              Problem Title
+            </label>
             <input
+              id="custom-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-700 bg-[#0b101d] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-line-strong bg-inset px-3 py-2 text-[13px] text-ink focus:border-brand"
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-300">Function Name</label>
+            <label htmlFor="custom-fn" className="text-xs font-medium text-ink-secondary">
+              Function Name
+            </label>
             <input
+              id="custom-fn"
               value={functionName}
               onChange={(e) => setFunctionName(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-700 bg-[#0b101d] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-line-strong bg-inset px-3 py-2 font-mono text-[13px] text-ink focus:border-brand"
             />
           </div>
         </div>
 
         <div>
-          <label className="text-xs font-medium text-slate-300">
+          <label htmlFor="custom-assumption" className="text-xs font-medium text-ink-secondary">
             Student Mental-Model Assumption
           </label>
           <input
+            id="custom-assumption"
             value={studentAssumption}
             onChange={(e) => setStudentAssumption(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-slate-700 bg-[#0b101d] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-line-strong bg-inset px-3 py-2 text-[13px] text-ink focus:border-brand"
           />
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div>
-            <label className="text-xs font-medium text-rose-300">
+            <label htmlFor="custom-student" className="text-xs font-medium text-fault-ink">
               Student Implementation (Suspected Bug)
             </label>
             <textarea
+              id="custom-student"
               rows={9}
               value={studentCode}
               onChange={(e) => setStudentCode(e.target.value)}
-              className="code-editor mt-1 w-full rounded-xl border border-slate-700 bg-[#080c17] p-3 text-xs leading-relaxed text-slate-100 focus:border-sky-400 focus:outline-none"
+              spellCheck={false}
+              className="code-editor mt-1.5 w-full rounded-lg border border-line-strong bg-code p-3 text-[13px] leading-relaxed text-ink focus:border-brand"
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-emerald-300">
+            <label htmlFor="custom-ref" className="text-xs font-medium text-verified-ink">
               Reference Oracle (Hidden from Student)
             </label>
             <textarea
+              id="custom-ref"
               rows={9}
               value={referenceCode}
               onChange={(e) => setReferenceCode(e.target.value)}
-              className="code-editor mt-1 w-full rounded-xl border border-slate-700 bg-[#080c17] p-3 text-xs leading-relaxed text-slate-100 focus:border-sky-400 focus:outline-none"
+              spellCheck={false}
+              className="code-editor mt-1.5 w-full rounded-lg border border-line-strong bg-code p-3 text-[13px] leading-relaxed text-ink focus:border-brand"
             />
           </div>
         </div>
 
         <div>
-          <label className="text-xs font-medium text-slate-300">
-            Probe Input Matrix (JSON array of argument arrays)
+          <label htmlFor="custom-probes" className="text-xs font-medium text-ink-secondary">
+            Probe Input Matrix (JSON array of argument arrays, max 20 probes)
           </label>
           <textarea
+            id="custom-probes"
             rows={4}
             value={candidateInputsJson}
             onChange={(e) => setCandidateInputsJson(e.target.value)}
-            className="code-editor mt-1 w-full rounded-xl border border-slate-700 bg-[#080c17] p-3 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+            spellCheck={false}
+            className="code-editor mt-1.5 w-full rounded-lg border border-line-strong bg-code p-3 text-[13px] text-ink focus:border-brand"
           />
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-400 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-[13px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50"
         >
-          <Play className="h-3.5 w-3.5" />
-          {loading ? "Running Differential Sandbox..." : "Probe & Discover Minimal Counterexample"}
+          <Play aria-hidden="true" className="h-3.5 w-3.5" />
+          <span>
+            {loading ? "Running Differential Sandbox..." : "Probe & Discover Minimal Counterexample"}
+          </span>
         </button>
       </form>
 
       <div className="space-y-4 lg:col-span-5">
         {error && (
-          <div className="rounded-2xl border border-rose-500/45 bg-rose-950/35 p-4 text-xs text-rose-200">
-            <div className="flex items-center gap-2 font-semibold text-rose-300">
-              <AlertTriangle className="h-4 w-4" />
-              Custom Sandbox Request Error
+          <div className="rounded-2xl border border-fault-line bg-fault-tint p-4 text-[13px] text-fault-ink">
+            <div className="flex items-center gap-2 font-semibold">
+              <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>Custom Sandbox Request Error</span>
             </div>
-            <p className="mt-1">{error}</p>
+            <p className="mt-1.5 text-ink-secondary">{error}</p>
           </div>
         )}
         {!result ? (
-          <div className="rounded-2xl border border-dashed border-slate-700 bg-[#111827]/50 p-6 text-center text-xs text-slate-400">
-            Click &ldquo;Probe &amp; Discover Minimal Counterexample&rdquo; to execute Acorn AST parsing + isolated VM differential testing on your custom function.
-          </div>
+          <section className="rounded-2xl border border-dashed border-line-strong bg-surface p-6">
+            <div className="flex items-center gap-2 text-ink">
+              <Terminal aria-hidden="true" className="h-5 w-5 text-brand" />
+              <h2 className="text-base font-semibold">Ready for Differential Probing</h2>
+            </div>
+            <p className="mt-2 text-[13px] leading-relaxed text-ink-muted">
+              Submit the preloaded Kadane&apos;s algorithm case — or paste your own function — to inspect AST complexity, isolate the smallest failing counterexample, and audit a zero-spoiler Socratic prompt.
+            </p>
+            <ol className="mt-4 space-y-2 text-xs text-ink-secondary">
+              <li className="flex items-center gap-2 rounded-lg border border-line bg-inset px-3 py-2">
+                <span className="font-mono font-semibold text-brand-ink">01</span>
+                <span>Parse student code with Acorn ESTree AST analyzer</span>
+              </li>
+              <li className="flex items-center gap-2 rounded-lg border border-line bg-inset px-3 py-2">
+                <span className="font-mono font-semibold text-brand-ink">02</span>
+                <span>Differentially probe student vs. reference in isolated zero-host VM</span>
+              </li>
+              <li className="flex items-center gap-2 rounded-lg border border-line bg-inset px-3 py-2">
+                <span className="font-mono font-semibold text-brand-ink">03</span>
+                <span>Rank minimal failing input &amp; audit hint with Anti-Leakage Guardrail</span>
+              </li>
+            </ol>
+          </section>
         ) : (
           <>
-            <div className="rounded-2xl border border-slate-800 bg-[#111827]/90 p-4">
-              <h3 className="text-sm font-semibold text-slate-100">AST &amp; Execution Telemetry</h3>
-              <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-[#0b101d] p-2.5">
-                  <div className="text-[11px] text-slate-400">Complexity</div>
-                  <div className="font-mono text-base font-bold text-sky-300">
+            <section className="rounded-2xl border border-line bg-surface p-5">
+              <h2 className="text-base font-semibold text-ink">AST &amp; Execution Telemetry</h2>
+              <div className="mt-3 grid grid-cols-3 gap-2.5 text-center">
+                <div className="rounded-lg border border-line bg-inset p-3">
+                  <div className="text-xs text-ink-muted">Complexity</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-brand-ink">
                     {result.astReport.cyclomaticComplexity}
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#0b101d] p-2.5">
-                  <div className="text-[11px] text-slate-400">Inputs Probed</div>
-                  <div className="font-mono text-base font-bold text-slate-100">
+                <div className="rounded-lg border border-line bg-inset p-3">
+                  <div className="text-xs text-ink-muted">Inputs Probed</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-ink">
                     {result.testedCount}
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#0b101d] p-2.5">
-                  <div className="text-[11px] text-slate-400">Divergences</div>
-                  <div className="font-mono text-base font-bold text-rose-300">
+                <div className="rounded-lg border border-line bg-inset p-3">
+                  <div className="text-xs text-ink-muted">Divergences</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-fault-ink">
                     {result.failingCount}
                   </div>
                 </div>
               </div>
-            </div>
+            </section>
 
             {!result.parseOk ? (
-              <div className="rounded-2xl border border-amber-500/45 bg-amber-950/25 p-4 text-xs text-amber-200">
-                <div className="flex items-center gap-2 font-semibold text-amber-300">
-                  <AlertTriangle className="h-4 w-4" />
-                  Input / Syntax Validation Failed
+              <section className="rounded-2xl border border-pending-line bg-pending-tint p-5 text-[13px] text-pending-ink">
+                <div className="flex items-center gap-2 font-semibold">
+                  <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span>Input / Syntax Validation Failed</span>
                 </div>
-                <p className="mt-1.5 font-mono text-[11px] text-amber-100/90">
+                <p className="mt-2 font-mono text-xs text-ink-secondary">
                   {result.parseError ?? "Unable to parse code or probe input matrix."}
                 </p>
-              </div>
+              </section>
             ) : result.minimalCounterexample ? (
-              <div className="rounded-2xl border border-rose-500/45 bg-[#14101d] p-4">
-                <div className="flex items-center gap-2 text-rose-300">
-                  <Flame className="h-4 w-4" />
-                  <h3 className="text-sm font-semibold">Minimal Failing Counterexample</h3>
+              <section className="rounded-2xl border border-fault-line bg-surface p-5">
+                <div className="flex items-center gap-2 text-fault-ink">
+                  <Flame aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <h2 className="text-base font-semibold">Minimal Failing Counterexample</h2>
                 </div>
-                <div className="mt-2 space-y-1.5 font-mono text-xs">
-                  <div className="text-slate-300">
-                    Args: <span className="text-sky-300">{JSON.stringify(result.minimalCounterexample.args)}</span>
+                <div className="mt-3 space-y-2 rounded-lg border border-line bg-code p-3.5 font-mono text-[13px]">
+                  <div className="text-ink-secondary">
+                    Args:{" "}
+                    <span className="text-brand-ink">
+                      {JSON.stringify(result.minimalCounterexample.args)}
+                    </span>
                   </div>
-                  <div className="text-rose-300">
+                  <div className="text-fault-ink">
                     Student:{" "}
                     {result.minimalCounterexample.error ??
                       JSON.stringify(result.minimalCounterexample.actual)}
                   </div>
-                  <div className="text-emerald-300">
+                  <div className="text-verified-ink">
                     Expected: {JSON.stringify(result.minimalCounterexample.expected)}
                   </div>
                 </div>
-              </div>
+              </section>
             ) : (
-              <div className="rounded-2xl border border-emerald-500/40 bg-emerald-950/20 p-4 text-xs text-emerald-200">
-                <ShieldCheck className="mb-1 h-4 w-4 text-emerald-400" />
-                Zero divergence across all tested inputs.
-              </div>
+              <section className="rounded-2xl border border-verified-line bg-verified-tint p-5 text-[13px] text-verified-ink">
+                <div className="flex items-center gap-2 font-semibold">
+                  <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span>Zero divergence across all tested inputs.</span>
+                </div>
+              </section>
             )}
 
-            <div className="rounded-2xl border border-sky-500/35 bg-[#101829] p-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+            <section className="rounded-2xl border border-brand-line bg-surface p-5">
+              <h2 className="font-mono text-xs font-semibold uppercase tracking-wide text-brand-ink">
                 Guardrailed Socratic Inquiry
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-100">
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-ink">
                 {result.socraticPrompt}
               </p>
-            </div>
+            </section>
           </>
         )}
       </div>

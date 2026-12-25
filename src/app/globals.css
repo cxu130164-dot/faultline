@@ -1,53 +1,118 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css";
 
+@theme {
+  /* 中性碳墨表面层级（三层表面 + 代码底） */
+  --color-canvas: #0b0d10;
+  --color-surface: #13161b;
+  --color-inset: #0e1116;
+  --color-code: #090b0f;
+
+  /* 高对比文字层级（全员满足 WCAG AA >= 4.5:1） */
+  --color-ink: #f3f5f8;
+  --color-ink-secondary: #cfd6e0;
+  --color-ink-muted: #98a2b3;
+
+  /* 1px 精准静态与悬停边框 */
+  --color-line: #232832;
+  --color-line-strong: #343c4a;
+
+  /* 四组互斥语义色：主操作 / 误区失败 / 已验证通过 / 待验证脆弱 */
+  --color-brand: #38bdf8;
+  --color-brand-ink: #7dd3fc;
+  --color-brand-tint: #0f2533;
+  --color-brand-line: #1d4e68;
+
+  --color-fault: #f43f5e;
+  --color-fault-ink: #fda4af;
+  --color-fault-tint: #281219;
+  --color-fault-line: #6b2135;
+
+  --color-verified: #10b981;
+  --color-verified-ink: #6ee7b7;
+  --color-verified-tint: #0d261e;
+  --color-verified-line: #1c5743;
+
+  --color-pending: #f59e0b;
+  --color-pending-ink: #fcd34d;
+  --color-pending-tint: #261d0e;
+  --color-pending-line: #614718;
+
+  /* 真实本地打包的可变字体栈 */
+  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 :root {
-  --bg-canvas: #090d16;
-  --bg-surface: #111827;
-  --bg-elevated: #161f33;
-  --border-subtle: rgba(148, 163, 184, 0.16);
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
 }
 
 body {
-  font-family:
-    "Inter",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    "Helvetica Neue",
-    Arial,
-    sans-serif;
   background-image:
-    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.08), transparent 36%),
-    radial-gradient(circle at 88% 8%, rgba(245, 158, 11, 0.06), transparent 34%);
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.055), transparent 36%),
+    radial-gradient(circle at 88% 8%, rgba(245, 158, 11, 0.035), transparent 34%);
 }
 
 code,
 pre,
 textarea.code-editor {
-  font-family:
-    "JetBrains Mono",
-    "Fira Code",
-    "Cascadia Code",
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace;
+  font-family: var(--font-mono);
+}
+
+/* 统一全站键盘焦点可见环（仅在键盘导航 focus-visible 时显示） */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* ReactFlow 画布控件严格接入设计令牌 */
+.react-flow__controls {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: none;
 }
 
 .react-flow__controls button {
-  background-color: #161f33 !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
-  color: #cbd5e1 !important;
+  background-color: var(--color-surface) !important;
+  border-color: var(--color-line) !important;
+  color: var(--color-ink-secondary) !important;
 }
 
 .react-flow__controls button:hover {
-  background-color: #1e293b !important;
+  background-color: var(--color-inset) !important;
+  color: var(--color-ink) !important;
+}
+
+.react-flow__controls button:focus-visible {
+  outline: 2px solid var(--color-brand) !important;
+  outline-offset: -2px !important;
 }
 
 .react-flow__attribution {
   display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

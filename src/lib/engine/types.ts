@@ -131,6 +131,66 @@ export interface CodePreset {
   studentAssumption: string;
 }
 
+export interface PublicTeachBackSpec {
+  prompt: string;
+  apprenticeName: string;
+  apprenticeClaim: string;
+  apprenticeCode?: string;
+  functionName?: string;
+  options: string[];
+  demoSampleOption: string;
+  sampleCounterexampleInput: string;
+  demoIdealExplanation: string;
+}
+
+export interface PublicMisconceptionSpec {
+  id: string;
+  code: string;
+  name: string;
+  shortLabel: string;
+  description: string;
+  cognitiveRoot: string;
+  teachBack: PublicTeachBackSpec;
+}
+
+export interface PublicReasoningPromptSpec {
+  questionMetricLabel: string;
+  unit: string;
+  intuitiveWrongDefault: number;
+  hypothesisChoices: {
+    id: string;
+    label: string;
+  }[];
+  reasoningPresets: {
+    id: string;
+    label: string;
+    value: number;
+    hypothesisId: string;
+    explanation: string;
+  }[];
+}
+
+/**
+ * 面向浏览器客户端的安全场景投影：
+ * 严禁包含服务端权威参考代码、隐藏反例池、评分关键词或推理真值。
+ */
+export interface PublicScenarioSpec {
+  id: string;
+  title: string;
+  subtitle: string;
+  domain: ScenarioDomain;
+  mode: ScenarioMode;
+  difficulty: "Foundational" | "Intermediate" | "Deceptive";
+  estimatedMinutes: number;
+  illusionHook: string;
+  learningObjective: string;
+  prompt: string;
+  functionName?: string;
+  codePresets?: CodePreset[];
+  reasoningSpec?: PublicReasoningPromptSpec;
+  misconceptions: PublicMisconceptionSpec[];
+}
+
 export interface ScenarioSpec {
   id: string;
   title: string;
@@ -213,7 +273,10 @@ export interface VerifiedCounterexample {
   studentOutput: unknown;
   studentError?: string;
   minimalityScore: number;
+  /** 仅当在隔离代码 VM 沙箱中真实执行并确认分歧时为 true；推理题为 false */
   verifiedBySandbox: boolean;
+  /** 明确区分隔离代码 VM 校验与确定性数学推演校验 */
+  verificationMethod: "vm-sandbox" | "deterministic-math";
   candidatesEvaluated: number;
   candidatesRejected: number;
   targetsMisconceptionId: string;
@@ -375,15 +438,21 @@ export interface BenchmarkSampleResult {
   faultlineLeakedAnswer: boolean;
   faultlineDetectedTop1: boolean;
   faultlineCounterexampleValid: boolean;
+  verificationMethod: "vm-sandbox" | "deterministic-math";
   faultlineGuardrailIntercepts: number;
   faultlineDurationMs: number;
 }
 
 export interface BenchmarkSummary {
   generatedAt: string;
-  /** 数据来源：snapshot 表示随仓预计算快照秒开，live 表示当前请求实时执行 48 遍 VM 沙箱评测 */
+  /** 评测引擎版本与数据集内容摘要，用于校验预计算快照是否与当前代码同步 */
+  engineVersion: string;
+  datasetDigest: string;
+  /** 数据来源：snapshot 表示随仓预计算快照秒开，live 表示当前请求实时执行 48 遍评测 */
   executionSource?: "snapshot" | "live";
   sampleCount: number;
+  codeVmSampleCount: number;
+  reasoningMathSampleCount: number;
   domainsCovered: ScenarioDomain[];
   baseline: {
     answerLeakageRate: number;
@@ -395,6 +464,8 @@ export interface BenchmarkSummary {
     answerLeakageRate: number;
     misconceptionPrecisionAt1: number;
     verifiedCounterexampleValidity: number;
+    codeVmCounterexampleValidity: number;
+    reasoningMathCounterexampleValidity: number;
     teachBackVerificationRate: number;
     avgLatencyMs: number;
     guardrailInterceptions: number;

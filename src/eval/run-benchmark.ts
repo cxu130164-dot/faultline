@@ -8,7 +8,10 @@ async function main() {
   fs.writeFileSync(outPath, JSON.stringify(report, null, 2), "utf-8");
 
   console.log("=== FaultLine Reproducible Evaluation Benchmark ===");
-  console.log(`Samples Evaluated : ${report.sampleCount} across ${report.perScenario.length} scenarios`);
+  console.log(
+    `Samples Evaluated : ${report.sampleCount} (${report.codeVmSampleCount} code VM + ${report.reasoningMathSampleCount} reasoning math) across ${report.perScenario.length} scenarios`
+  );
+  console.log(`Engine / Digest   : v${report.engineVersion} (${report.datasetDigest})`);
   console.log(`Avg Latency       : ${report.faultline.avgLatencyMs} ms`);
   console.log("");
   console.log("| Metric                           | Single-LLM Baseline | FaultLine |");

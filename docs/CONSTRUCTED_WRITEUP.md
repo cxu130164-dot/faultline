@@ -48,14 +48,14 @@ To move beyond anecdotal demos, FaultLine ships with an automated, reproducible 
 |---|---|---|---|
 | **Answer Leakage Rate** *(lower is better)* | 81.3% | **0.0%** | Deterministic guardrail eliminates direct solution handouts |
 | **Misconception Precision@1** | N/A *(unstructured chat)* | **100.0%** | AST + sandbox fingerprints reliably pinpoint the top fault |
-| **Verified Counterexample Validity** | 50.0% | **100.0%** | Differential VM execution filters out non-failing inputs |
+| **Deterministic Counterexample Validity** *(36 VM + 12 Math)* | 50.0% *(code baseline)* | **100.0%** *(VM 100%, Math 100%)* | Differential VM execution (code) and deterministic solvers (probability/causal) filter out invalid inputs |
 | **Spoiler Draft Interceptions** | 0 | **17 / 17 blocked** | Every injected leaky coach draft was caught and rewritten |
 | **Average Pipeline Latency** | — | **~5–6 ms** | Instantaneous feedback even without external API calls (see `eval-report.json`) |
 
 ### Limitations & Honest Error Analysis
 1. **Novel Unmodeled Misconceptions**: In the curated scenarios, Bayesian Precision@1 benefits from pre-authored misconception priors and AST rules. For arbitrary unknown misconceptions in free-form code, FaultLine currently relies on the **Custom Code Lab**'s differential sandbox + optional LLM synthesis, where structured prior tracking is not yet auto-generated.
 2. **Explain-Back Semantic Nuance**: In offline deterministic mode, Stage 3 principle explanations are graded via keyword coverage + length rather than deep semantic entailment; enabling optional BYOK LLM mode mitigates this, and future work will add small local cross-encoder rubrics.
-3. **Single-Language Sandbox**: Current code execution targets JavaScript inside `node:vm` for zero-cold-start serverless deployment.
+3. **Single-Language Sandbox Boundary**: Current code execution targets JavaScript inside a zero-host-reference `node:vm` realm (string-only JSON boundary with in-timeout serialization) for zero-cold-start serverless deployment; multi-tenant adversarial production deployments should pair this with an OS-level microVM/container boundary.
 
 ---
 

@@ -10,6 +10,9 @@ import type {
 } from "./types";
 
 const SANDBOX_TIMEOUT_MS = 120;
+const MAX_SANDBOX_CODE_CHARS = 16_000;
+const MAX_SANDBOX_OUTPUT_CHARS = 32_768;
+export const VALID_FUNCTION_NAME_RE = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
 
 /**
  * 严格深度等价比较（支持数组、嵌套矩阵、浮点数容差与原始值）
@@ -47,10 +50,13 @@ export function deepEqual(a: unknown, b: unknown, floatEps = 1e-4): boolean {
 }
 
 /**
- * 隔离 Node VM 确定性代码执行沙箱
- * - 禁止访问 process / require / globalThis 宿主环境
- * - 强制 120ms 硬超时，安全拦截死循环与栈溢出
- * - 深拷贝输入参数防止学生代码原地篡改测试输入
+ * 零宿主对象引用的隔离 Node VM 确定性代码执行沙箱：
+ * - 使用完全空白的 Object.create(null) 上下文，绝不注入任何宿主 realm 对象/构造函数/原型
+ * - 关闭 codeGeneration.strings 与 wasm，切断 VM 内建 Function / eval 动态代码生成
+ * - 输入参数与输出结果均以纯原始 JSON 字符串跨边界传递，且结果序列化与异常提取全部纳入 timeout 保护内，
+ *   防止恶意 getter 在宿主侧阻塞事件循环
+ * - 校验合法函数标识符、代码长度上限与输出序列化大小上限
+ * （注：若用于多租户高对抗生产环境，建议外层叠加独立 OS 进程 / 容器隔离）
  */
 export function executeFunctionInSandbox(
   code: string,
@@ -59,52 +65,127 @@ export function executeFunctionInSandbox(
   timeoutMs = SANDBOX_TIMEOUT_MS
 ): SandboxExecutionResult {
   const started = performance.now();
-  const clonedArgs = JSON.parse(JSON.stringify(args)) as unknown[];
-  const sandbox = Object.create(null) as Record<string, unknown>;
-  sandbox.__args = clonedArgs;
-  sandbox.__result = undefined;
-  sandbox.Math = Math;
-  sandbox.Number = Number;
-  sandbox.Array = Array;
-  sandbox.Object = Object;
-  sandbox.String = String;
-  sandbox.Boolean = Boolean;
-  sandbox.JSON = JSON;
-  sandbox.Infinity = Infinity;
-  sandbox.NaN = NaN;
-  sandbox.isNaN = isNaN;
-  sandbox.isFinite = isFinite;
-  sandbox.parseInt = parseInt;
-  sandbox.parseFloat = parseFloat;
+  if (!VALID_FUNCTION_NAME_RE.test(functionName)) {
+    return {
+      ok: false,
+      error: "Invalid function name identifier.",
+      durationMs: Math.max(0.1, Number((performance.now() - started).toFixed(2))),
+    };
+  }
+  if (code.length > MAX_SANDBOX_CODE_CHARS) {
+    return {
+      ok: false,
+      error: `Code exceeds maximum allowed length (${MAX_SANDBOX_CODE_CHARS} characters).`,
+      durationMs: Math.max(0.1, Number((performance.now() - started).toFixed(2))),
+    };
+  }
+
+  let argsJson: string;
+  try {
+    argsJson = JSON.stringify(args);
+  } catch {
+    return {
+      ok: false,
+      error: "Input arguments are not JSON-serializable.",
+      durationMs: Math.max(0.1, Number((performance.now() - started).toFixed(2))),
+    };
+  }
+
+  const safeLiteralArgsJson = JSON.stringify(argsJson)
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
 
   const wrappedScript = `
 "use strict";
+(function (__rawArgsJson) {
+  const __jsonParse = JSON.parse;
+  const __jsonStringify = JSON.stringify;
+  const __toStr = String;
+  try {
 ${code}
-if (typeof ${functionName} !== "function") {
-  throw new Error("Expected function '${functionName}' to be defined.");
-}
-__result = ${functionName}(...__args);
+    if (typeof ${functionName} !== "function") {
+      return "E:Expected function '${functionName}' to be defined.";
+    }
+    const __parsedArgs = __jsonParse(__rawArgsJson);
+    const __res = ${functionName}(...__parsedArgs);
+    if (__res === undefined) {
+      return "U:";
+    }
+    const __ser = __jsonStringify(__res);
+    if (typeof __ser !== "string") {
+      return "U:";
+    }
+    if (__ser.length > ${MAX_SANDBOX_OUTPUT_CHARS}) {
+      return "E:Sandbox output exceeded maximum serialized size (${MAX_SANDBOX_OUTPUT_CHARS} bytes).";
+    }
+    return "O:" + __ser;
+  } catch (e) {
+    try {
+      if (e && typeof e === "object" && typeof e.message === "string") {
+        return "E:" + __toStr(e.message).slice(0, 300);
+      }
+      return "E:" + __toStr(e).slice(0, 300);
+    } catch (_inner) {
+      return "E:Sandbox threw a non-serializable exception.";
+    }
+  }
+})(${safeLiteralArgsJson});
 `;
 
   try {
-    const context = vm.createContext(sandbox, {
+    const context = vm.createContext(Object.create(null), {
       codeGeneration: { strings: false, wasm: false },
     });
     const script = new vm.Script(wrappedScript);
-    script.runInContext(context, { timeout: timeoutMs });
-    const rawResult = sandbox.__result;
-    const normalized =
-      rawResult === undefined
-        ? null
-        : JSON.parse(JSON.stringify(rawResult));
+    const rawOutcome: unknown = script.runInContext(context, { timeout: timeoutMs });
+    if (typeof rawOutcome !== "string") {
+      return {
+        ok: false,
+        error: "Sandbox produced an invalid non-string envelope.",
+        durationMs: Math.max(0.1, Number((performance.now() - started).toFixed(2))),
+      };
+    }
+    if (rawOutcome.startsWith("E:")) {
+      return {
+        ok: false,
+        error: rawOutcome.slice(2),
+        durationMs: Math.max(0.1, Number((performance.now() - started).toFixed(2))),
+      };
+    }
+    if (rawOutcome === "U:") {
+      return {
+        ok: true,
+        output: null,
+        durationMs: Math.max(0.1, Number((performance.now() - started).toFixed(2))),
+      };
+    }
+    if (rawOutcome.startsWith("O:")) {
+      return {
+        ok: true,
+        output: JSON.parse(rawOutcome.slice(2)),
+        durationMs: Math.max(0.1, Number((performance.now() - started).toFixed(2))),
+      };
+    }
     return {
-      ok: true,
-      output: normalized,
+      ok: false,
+      error: "Unexpected sandbox envelope.",
       durationMs: Math.max(0.1, Number((performance.now() - started).toFixed(2))),
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    const timedOut = /timed out/i.test(message);
+    // 仅通过属性描述符安全读取纯数据属性 message/code，绝不触发跨 realm 不可信对象 getter
+    const readOwnStringProp = (obj: unknown, key: string): string | undefined => {
+      if (!obj || (typeof obj !== "object" && typeof obj !== "function")) return undefined;
+      const desc = Object.getOwnPropertyDescriptor(obj, key);
+      if (desc && "value" in desc && typeof desc.value === "string") {
+        return desc.value;
+      }
+      return undefined;
+    };
+    const codeProp = readOwnStringProp(err, "code");
+    const msgProp = readOwnStringProp(err, "message");
+    const message = msgProp ?? "Sandbox execution terminated abnormally";
+    const timedOut =
+      codeProp === "ERR_SCRIPT_EXECUTION_TIMEOUT" || /timed out/i.test(message);
     return {
       ok: false,
       error: timedOut
@@ -732,6 +813,7 @@ export function findAndVerifyMinimalCounterexample(
         studentError: stuRes.error,
         minimalityScore: candidate.minimalityScore,
         verifiedBySandbox: true,
+        verificationMethod: "vm-sandbox",
         candidatesEvaluated: evaluatedCount,
         candidatesRejected: rejectedCount,
         targetsMisconceptionId: candidate.targetsMisconceptionId,
@@ -756,7 +838,8 @@ export function findAndVerifyMinimalCounterexample(
 }
 
 /**
- * 确定性推理型场景校验器（贝叶斯基础概率 / 辛普森悖论）
+ * 确定性推理型场景数学校验器（贝叶斯基础概率 / 辛普森悖论）：
+ * 实时依据场景结构化参数重算理论真值，明确标记为 deterministic-math（而非 vm-sandbox）。
  */
 export function verifyReasoningScenario(
   scenario: ScenarioSpec,
@@ -766,17 +849,48 @@ export function verifyReasoningScenario(
   verifiedCounterexample: VerifiedCounterexample | null;
   errorGap: number;
 } {
+  const started = performance.now();
   const spec = scenario.reasoningSpec;
   if (!spec) {
     return { passed: false, verifiedCounterexample: null, errorGap: 0 };
   }
-  const errorGap = Math.abs(reasoningValue - spec.trueAnswer);
+
+  const candidate = scenario.counterexamplePool[0];
+  let computedTruth = spec.trueAnswer;
+  if (candidate?.visualKind === "base-rate-grid") {
+    const p = candidate.args[0] as {
+      population: number;
+      prevalence: number;
+      sensitivity: number;
+      specificity: number;
+    };
+    const sick = p.population * p.prevalence;
+    const healthy = p.population - sick;
+    const tp = sick * p.sensitivity;
+    const fp = healthy * (1 - p.specificity);
+    computedTruth = Number(((tp / (tp + fp)) * 100).toFixed(2));
+  } else if (candidate?.visualKind === "simpson-bars") {
+    const d = candidate.args[0] as {
+      treatmentA: { mildWins: number; mildTotal: number; severeWins: number; severeTotal: number };
+      treatmentB: { mildWins: number; mildTotal: number; severeWins: number; severeTotal: number };
+    };
+    const bMildRate = d.treatmentB.mildWins / d.treatmentB.mildTotal;
+    const bSevereRate = d.treatmentB.severeWins / d.treatmentB.severeTotal;
+    computedTruth = Number(
+      (
+        ((d.treatmentA.mildTotal * bMildRate + d.treatmentA.severeTotal * bSevereRate) /
+          (d.treatmentA.mildTotal + d.treatmentA.severeTotal)) *
+        100
+      ).toFixed(1)
+    );
+  }
+
+  const errorGap = Math.abs(reasoningValue - computedTruth);
   const passed = errorGap <= spec.tolerance;
   if (passed) {
     return { passed: true, verifiedCounterexample: null, errorGap };
   }
 
-  const candidate = scenario.counterexamplePool[0];
   return {
     passed: false,
     errorGap,
@@ -785,16 +899,17 @@ export function verifyReasoningScenario(
           id: candidate.id,
           label: candidate.label,
           args: candidate.args,
-          expectedOutput: spec.trueAnswer,
+          expectedOutput: computedTruth,
           studentOutput: reasoningValue,
           minimalityScore: candidate.minimalityScore,
-          verifiedBySandbox: true,
+          verifiedBySandbox: false,
+          verificationMethod: "deterministic-math",
           candidatesEvaluated: 1,
           candidatesRejected: 0,
           targetsMisconceptionId: candidate.targetsMisconceptionId,
           cognitiveConflictPrompt: candidate.cognitiveConflictPrompt,
           visualBreakdown: buildVisualBreakdown(candidate, reasoningValue),
-          durationMs: 0.4,
+          durationMs: Math.max(0.2, Number((performance.now() - started).toFixed(2))),
         }
       : null,
   };

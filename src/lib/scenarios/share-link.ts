@@ -1,4 +1,4 @@
-import { SCENARIO_CATALOG, getScenarioById } from "./catalog";
+import { SCENARIO_ALLOWLIST } from "./allowlist";
 
 export type FaultLineTab = "sandbox" | "custom" | "benchmark";
 
@@ -23,30 +23,20 @@ export function parseShareParams(search: string): ParsedShareParams {
     : "sandbox";
 
   const rawScenario = params.get("scenario");
-  const scenario = rawScenario ? getScenarioById(rawScenario) : undefined;
-  if (!scenario) {
+  const entry = rawScenario
+    ? SCENARIO_ALLOWLIST.find((item) => item.id === rawScenario)
+    : undefined;
+  if (!entry) {
     return { tab };
   }
 
   const rawPreset = params.get("preset");
-  let validPresetId: string | undefined;
-  if (rawPreset) {
-    if (
-      scenario.mode === "code" &&
-      scenario.codePresets?.some((p) => p.id === rawPreset)
-    ) {
-      validPresetId = rawPreset;
-    } else if (
-      scenario.mode === "reasoning" &&
-      scenario.reasoningSpec?.reasoningPresets.some((p) => p.id === rawPreset)
-    ) {
-      validPresetId = rawPreset;
-    }
-  }
+  const validPresetId =
+    rawPreset && entry.presetIds.includes(rawPreset) ? rawPreset : undefined;
 
   return {
     tab,
-    scenarioId: scenario.id,
+    scenarioId: entry.id,
     presetId: validPresetId,
   };
 }
@@ -68,10 +58,10 @@ export function buildShareUrl(
     url.searchParams.set("tab", opts.tab);
   }
   if (opts.tab === "sandbox" && opts.scenarioId) {
-    const exists = SCENARIO_CATALOG.some((s) => s.id === opts.scenarioId);
-    if (exists) {
-      url.searchParams.set("scenario", opts.scenarioId);
-      if (opts.presetId) {
+    const entry = SCENARIO_ALLOWLIST.find((s) => s.id === opts.scenarioId);
+    if (entry) {
+      url.searchParams.set("scenario", entry.id);
+      if (opts.presetId && entry.presetIds.includes(opts.presetId)) {
         url.searchParams.set("preset", opts.presetId);
       }
     }

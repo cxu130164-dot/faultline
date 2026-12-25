@@ -31,8 +31,20 @@ export function CounterexampleVisualizer({
   );
   const [stepIdx, setStepIdx] = useState<number>(firstDivergeIndex);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(false);
 
-  // 反例切换时自动定位到首次分叉帧并暂停播放
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => {
+      setPrefersReducedMotion(e.matches);
+      if (e.matches) setIsPlaying(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
   useEffect(() => {
     setIsPlaying(false);
     const nextFrames = counterexample?.visualBreakdown.traceFrames ?? [];
@@ -40,9 +52,8 @@ export function CounterexampleVisualizer({
     setStepIdx(idx >= 0 ? idx : 0);
   }, [counterexample?.id, counterexample?.visualBreakdown.title]);
 
-  // 自动步进回放定时器
   useEffect(() => {
-    if (!isPlaying || traceFrames.length <= 1) return;
+    if (!isPlaying || prefersReducedMotion || traceFrames.length <= 1) return;
     const timer = window.setInterval(() => {
       setStepIdx((prev) => {
         if (prev >= traceFrames.length - 1) {
@@ -53,24 +64,24 @@ export function CounterexampleVisualizer({
       });
     }, 900);
     return () => window.clearInterval(timer);
-  }, [isPlaying, traceFrames.length]);
+  }, [isPlaying, prefersReducedMotion, traceFrames.length]);
 
   if (allVerifiedPass || !counterexample) {
     return (
-      <div className="rounded-2xl border border-emerald-500/35 bg-emerald-950/20 p-4">
-        <div className="flex items-center gap-2 text-emerald-300">
-          <CheckCircle2 className="h-4 w-4" />
-          <h3 className="text-sm font-semibold">
+      <section className="rounded-2xl border border-verified-line bg-verified-tint p-5">
+        <div className="flex items-center gap-2 text-verified-ink">
+          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <h2 className="text-base font-semibold">
             Zero Divergent Counterexamples Found
-          </h3>
+          </h2>
         </div>
-        <p className="mt-1.5 text-xs leading-relaxed text-emerald-100/80">
-          Your solution survived every adversarial boundary case in the deterministic sandbox.
-          In FaultLine, passing tests earns <strong>Fragile Mastery</strong> — complete{" "}
-          <strong>Stage 3 (Teach-Back)</strong> in the workspace to prove durable transfer and unlock{" "}
-          <strong>Verified Mastery</strong>.
+        <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
+          Your solution survived every adversarial boundary case in the deterministic verifier.
+          In FaultLine, passing tests earns <strong className="text-ink">Fragile Mastery</strong> — complete{" "}
+          <strong className="text-ink">Stage 3 (Teach-Back)</strong> in the workspace to prove durable transfer and unlock{" "}
+          <strong className="text-verified-ink">Verified Mastery</strong>.
         </p>
-      </div>
+      </section>
     );
   }
 
@@ -78,67 +89,73 @@ export function CounterexampleVisualizer({
   const payload = visualBreakdown.payload;
   const safeStepIdx = Math.min(stepIdx, Math.max(0, traceFrames.length - 1));
   const activeFrame = traceFrames[safeStepIdx];
+  const isMathVerified = counterexample.verificationMethod === "deterministic-math";
 
   return (
-    <div className="rounded-2xl border border-rose-500/45 bg-[#14101d] p-4 shadow-lg">
+    <section className="rounded-2xl border border-fault-line bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/20 text-rose-400">
-            <Flame className="h-4 w-4" />
+        <div className="flex items-start gap-2.5">
+          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-fault-line bg-fault-tint text-fault-ink">
+            <Flame aria-hidden="true" className="h-4 w-4" />
           </span>
           <div>
-            <h3 className="text-sm font-semibold text-rose-200">
-              Sandbox-Verified Minimal Counterexample
-            </h3>
-            <p className="text-xs text-slate-400">{counterexample.label}</p>
+            <h2 className="text-base font-semibold text-ink">
+              {isMathVerified
+                ? "Math-Verified Minimal Counterexample"
+                : "Sandbox-Verified Minimal Counterexample"}
+            </h2>
+            <p className="mt-0.5 text-[13px] text-ink-muted">{counterexample.label}</p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Verified in {counterexample.durationMs}ms (Rejected{" "}
-          {counterexample.candidatesRejected}/{counterexample.candidatesEvaluated})
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-verified-line bg-verified-tint px-2.5 py-1 text-xs font-medium text-verified-ink">
+          <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            {isMathVerified
+              ? `Math Verified in ${counterexample.durationMs}ms`
+              : `Verified in ${counterexample.durationMs}ms (Rejected ${counterexample.candidatesRejected}/${counterexample.candidatesEvaluated})`}
+          </span>
         </div>
       </div>
 
       {/* 认知冲突直击提示 */}
-      <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-100">
+      <div className="mt-3 rounded-lg border border-pending-line bg-pending-tint px-3.5 py-2.5 text-[13px] font-medium text-pending-ink">
         {counterexample.cognitiveConflictPrompt}
       </div>
 
       {/* 学生输出 vs 权威真值对照 */}
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
-        <div className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-2.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-rose-300">
-            <XCircle className="h-3.5 w-3.5" />
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-fault-line bg-fault-tint p-3">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-fault-ink">
+            <XCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             Your Model Produced
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-rose-100">
+          <div className="mt-1 break-words font-mono text-sm font-semibold text-ink">
             {counterexample.studentError
               ? counterexample.studentError
               : JSON.stringify(counterexample.studentOutput)}
           </div>
         </div>
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-2.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
-            <CheckCircle2 className="h-3.5 w-3.5" />
+        <div className="rounded-lg border border-verified-line bg-verified-tint p-3">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-verified-ink">
+            <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             Deterministic Reality
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-emerald-100">
+          <div className="mt-1 break-words font-mono text-sm font-semibold text-ink">
             {JSON.stringify(counterexample.expectedOutput)}
           </div>
         </div>
       </div>
 
       {/* 按场景类型定制可视化分解 */}
-      <div className="mt-3 rounded-xl border border-slate-800 bg-[#0b101d] p-3">
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="mt-3 rounded-lg border border-line bg-inset p-3.5">
+        <p className="mb-2.5 font-mono text-xs font-semibold uppercase tracking-wide text-ink-muted">
           {visualBreakdown.title}
         </p>
 
         {visualBreakdown.kind === "coin-stack" && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <div className="text-xs text-rose-300">
+              <div className="text-[13px] font-medium text-fault-ink">
                 Greedy Path (
                 {(payload.greedyPicks as number[]).length} coins
                 {(payload.greedyRemainder as number) > 0
@@ -146,31 +163,31 @@ export function CounterexampleVisualizer({
                   : ""}
                 )
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <div className="mt-2 flex flex-wrap gap-2">
                 {(payload.greedyPicks as number[]).map((c, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-rose-400/50 bg-rose-500/20 font-mono text-xs font-bold text-rose-200"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-fault-line bg-fault-tint font-mono text-xs font-bold text-fault-ink"
                   >
                     {c}
                   </span>
                 ))}
                 {(payload.greedyRemainder as number) > 0 && (
-                  <span className="inline-flex items-center rounded-full border border-rose-500/60 bg-rose-950 px-2 text-[11px] text-rose-300">
+                  <span className="inline-flex items-center rounded-full border border-fault-line bg-fault-tint px-2.5 text-xs text-fault-ink">
                     left {String(payload.greedyRemainder)}!
                   </span>
                 )}
               </div>
             </div>
             <div>
-              <div className="text-xs text-emerald-300">
+              <div className="text-[13px] font-medium text-verified-ink">
                 Optimal Path ({(payload.optimalPicks as number[]).length} coins)
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <div className="mt-2 flex flex-wrap gap-2">
                 {(payload.optimalPicks as number[]).map((c, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-emerald-400/50 bg-emerald-500/20 font-mono text-xs font-bold text-emerald-200"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-verified-line bg-verified-tint font-mono text-xs font-bold text-verified-ink"
                   >
                     {c}
                   </span>
@@ -181,23 +198,23 @@ export function CounterexampleVisualizer({
         )}
 
         {visualBreakdown.kind === "binary-trace" && (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="flex flex-wrap gap-1.5">
               {(payload.nums as number[]).map((num, idx) => (
                 <div
                   key={idx}
-                  className={`flex flex-col items-center rounded-lg border px-2.5 py-1 font-mono text-xs ${
+                  className={`flex flex-col items-center rounded-lg border px-2.5 py-1.5 font-mono text-xs ${
                     num === payload.target
-                      ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
-                      : "border-slate-700 bg-slate-900 text-slate-300"
+                      ? "border-verified-line bg-verified-tint text-verified-ink"
+                      : "border-line-strong bg-surface text-ink-secondary"
                   }`}
                 >
-                  <span className="text-[10px] text-slate-400">idx {idx}</span>
-                  <span className="font-bold">{num}</span>
+                  <span className="text-xs text-ink-muted">idx {idx}</span>
+                  <span className="font-bold text-ink">{num}</span>
                 </div>
               ))}
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {(
                 payload.traceSteps as {
                   left: number;
@@ -208,10 +225,10 @@ export function CounterexampleVisualizer({
               ).map((st, idx) => (
                 <div
                   key={idx}
-                  className="rounded-lg bg-slate-900/90 px-2.5 py-1.5 font-mono text-[11px] text-slate-300"
+                  className="rounded-lg border border-line bg-code px-3 py-1.5 font-mono text-xs text-ink-secondary"
                 >
                   Step {idx + 1}: L={st.left}, R={st.right}, M={st.mid} —{" "}
-                  <span className="text-amber-300">{st.note}</span>
+                  <span className="text-pending-ink">{st.note}</span>
                 </div>
               ))}
             </div>
@@ -221,18 +238,18 @@ export function CounterexampleVisualizer({
         {visualBreakdown.kind === "memory-alias" && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <p className="text-xs text-rose-300">
+              <p className="text-[13px] font-medium text-fault-ink">
                 Your Grid (All rows → Same Heap Ptr #0x1A)
               </p>
-              <pre className="mt-1.5 rounded-lg border border-rose-500/30 bg-rose-950/30 p-2 text-xs text-rose-200">
+              <pre className="mt-1.5 overflow-x-auto rounded-lg border border-fault-line bg-code p-2.5 text-xs text-fault-ink">
                 {JSON.stringify(payload.studentGrid, null, 2)}
               </pre>
             </div>
             <div>
-              <p className="text-xs text-emerald-300">
+              <p className="text-[13px] font-medium text-verified-ink">
                 Expected Grid (Distinct Row Allocations)
               </p>
-              <pre className="mt-1.5 rounded-lg border border-emerald-500/30 bg-emerald-950/30 p-2 text-xs text-emerald-200">
+              <pre className="mt-1.5 overflow-x-auto rounded-lg border border-verified-line bg-code p-2.5 text-xs text-verified-ink">
                 {JSON.stringify(payload.expectedGrid, null, 2)}
               </pre>
             </div>
@@ -240,51 +257,54 @@ export function CounterexampleVisualizer({
         )}
 
         {visualBreakdown.kind === "recursion-stack" && (
-          <div className="space-y-1.5 font-mono text-xs text-slate-300">
+          <div className="space-y-1.5 font-mono text-[13px] text-ink-secondary">
             <div>
-              Input: <span className="text-sky-300">fastPow({String(payload.x)}, {String(payload.n)})</span>
+              Input:{" "}
+              <span className="text-brand-ink">
+                fastPow({String(payload.x)}, {String(payload.n)})
+              </span>
             </div>
             <div>
               Next recursive exponent `Math.floor({String(payload.n)} / 2)` ={" "}
-              <span className="font-bold text-rose-300">{String(payload.floorHalf)}</span>
+              <span className="font-bold text-fault-ink">{String(payload.floorHalf)}</span>
               {Boolean(payload.isNegativeLoop)
-                ? "  ← Fixed point! Repeats forever until stack overflow"
-                : "  ← Remainder +1 exponent dropped"}
+                ? " ← Fixed point! Repeats forever until stack overflow"
+                : " ← Remainder +1 exponent dropped"}
             </div>
           </div>
         )}
 
         {visualBreakdown.kind === "base-rate-grid" && (
-          <div className="space-y-2.5 text-xs">
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-2">
-                <div className="text-[11px] text-emerald-300">True Positives (Actually Sick)</div>
-                <div className="mt-0.5 font-mono text-base font-bold text-emerald-200">
+          <div className="space-y-3 text-[13px]">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="rounded-lg border border-verified-line bg-verified-tint p-2.5">
+                <div className="text-xs text-verified-ink">True Positives (Actually Sick)</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-ink">
                   {String(payload.truePos)} / 10,000
                 </div>
               </div>
-              <div className="rounded-lg border border-rose-500/35 bg-rose-950/30 p-2">
-                <div className="text-[11px] text-rose-300">False Positives (Healthy!)</div>
-                <div className="mt-0.5 font-mono text-base font-bold text-rose-200">
+              <div className="rounded-lg border border-fault-line bg-fault-tint p-2.5">
+                <div className="text-xs text-fault-ink">False Positives (Healthy)</div>
+                <div className="mt-0.5 font-mono text-base font-bold text-ink">
                   {String(payload.falsePos)} / 10,000
                 </div>
               </div>
             </div>
             <div>
-              <div className="mb-1 flex justify-between text-[11px] text-slate-400">
+              <div className="mb-1.5 flex flex-wrap justify-between gap-1 text-xs text-ink-muted">
                 <span>Composition of Positive Test Pool (~110 people)</span>
-                <span className="font-mono text-amber-300">
+                <span className="font-mono text-pending-ink">
                   Only {String(payload.posteriorPct)}% actually sick
                 </span>
               </div>
-              <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-code">
                 <div
-                  className="bg-emerald-400"
+                  className="bg-verified"
                   style={{ width: `${Number(payload.posteriorPct)}%` }}
                   title="True Positives"
                 />
                 <div
-                  className="bg-rose-500/80"
+                  className="bg-fault"
                   style={{ width: `${100 - Number(payload.posteriorPct)}%` }}
                   title="False Positives"
                 />
@@ -294,7 +314,7 @@ export function CounterexampleVisualizer({
         )}
 
         {visualBreakdown.kind === "simpson-bars" && (
-          <div className="space-y-2 text-xs">
+          <div className="space-y-2.5 text-[13px]">
             {[
               {
                 label: `Mild Subgroup (A n=${String(payload.aMildN)}, B n=${String(payload.bMildN)})`,
@@ -307,24 +327,24 @@ export function CounterexampleVisualizer({
                 b: Number(payload.bSevere),
               },
               {
-                label: "Pooled Aggregate (Confounded!)",
+                label: "Pooled Aggregate (Confounded)",
                 a: Number(payload.aPooled),
                 b: Number(payload.bPooled),
               },
             ].map((row, idx) => (
               <div key={idx} className="space-y-1">
-                <div className="flex justify-between text-[11px] text-slate-300">
+                <div className="flex flex-wrap justify-between gap-1 text-xs text-ink-secondary">
                   <span>{row.label}</span>
                   <span className="font-mono">
-                    A: {row.a}% | <strong className="text-emerald-300">B: {row.b}%</strong>
+                    A: {row.a}% | <strong className="text-verified-ink">B: {row.b}%</strong>
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                    <div className="h-full bg-sky-400" style={{ width: `${row.a}%` }} />
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="h-2 overflow-hidden rounded-full bg-code">
+                    <div className="h-full bg-ink-muted" style={{ width: `${row.a}%` }} />
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                    <div className="h-full bg-emerald-400" style={{ width: `${row.b}%` }} />
+                  <div className="h-2 overflow-hidden rounded-full bg-code">
+                    <div className="h-full bg-verified" style={{ width: `${row.b}%` }} />
                   </div>
                 </div>
               </div>
@@ -333,25 +353,25 @@ export function CounterexampleVisualizer({
         )}
 
         {visualBreakdown.kind === "float-precision" && (
-          <div className="space-y-2 text-xs">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div className="rounded-lg border border-rose-500/35 bg-rose-950/30 p-2">
-                <div className="text-[11px] text-rose-300">IEEE-754 Binary64 Sum</div>
-                <div className="mt-0.5 font-mono text-sm font-bold text-rose-100">
+          <div className="space-y-2.5 text-[13px]">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="rounded-lg border border-fault-line bg-fault-tint p-2.5">
+                <div className="text-xs text-fault-ink">IEEE-754 Binary64 Sum</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-ink">
                   {String(payload.actualFloatSum)}
                 </div>
               </div>
-              <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-2">
-                <div className="text-[11px] text-emerald-300">Exact Base-10 Target</div>
-                <div className="mt-0.5 font-mono text-sm font-bold text-emerald-100">
+              <div className="rounded-lg border border-verified-line bg-verified-tint p-2.5">
+                <div className="text-xs text-verified-ink">Exact Base-10 Target</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-ink">
                   {String(payload.budget)}{" "}
-                  <span className="text-[11px] font-normal text-amber-300">
+                  <span className="text-xs font-normal text-pending-ink">
                     (drift {Number(payload.drift).toExponential(2)})
                   </span>
                 </div>
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {(
                 (payload.stepRows as {
                   index: number;
@@ -363,15 +383,15 @@ export function CounterexampleVisualizer({
               ).map((r) => (
                 <div
                   key={r.index}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/90 px-2.5 py-1.5 font-mono text-[11px] text-slate-300"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-code px-3 py-1.5 font-mono text-xs text-ink-secondary"
                 >
                   <span>
                     +{r.item} → binary64:{" "}
-                    <strong className={r.drift !== 0 ? "text-rose-300" : "text-slate-100"}>
+                    <strong className={r.drift !== 0 ? "text-fault-ink" : "text-ink"}>
                       {String(r.floatSum)}
                     </strong>
                   </span>
-                  <span className="text-slate-400">
+                  <span className="text-ink-muted">
                     exact: {r.exactDecimal.toFixed(2)} (Δ={r.drift})
                   </span>
                 </div>
@@ -381,40 +401,40 @@ export function CounterexampleVisualizer({
         )}
 
         {visualBreakdown.kind === "closure-scope" && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
-            <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 p-2.5">
-              <div className="text-[11px] font-semibold text-rose-300">
+          <div className="grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
+            <div className="rounded-lg border border-fault-line bg-fault-tint p-3">
+              <div className="text-xs font-semibold text-fault-ink">
                 Single Shared `var` Slot (Hoisted)
               </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-xs">
                 {((payload.values as number[]) ?? []).map((_, idx) => (
                   <span
                     key={idx}
-                    className="rounded border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-rose-200"
+                    className="rounded-lg border border-fault-line bg-code px-2 py-0.5 text-fault-ink"
                   >
                     cb[{idx}] → slot#0
                   </span>
                 ))}
               </div>
-              <div className="mt-2 font-mono text-[11px] text-rose-200">
+              <div className="mt-2 font-mono text-xs text-ink">
                 Post-loop return: <strong>{JSON.stringify(payload.studentOutput)}</strong>
               </div>
             </div>
-            <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/25 p-2.5">
-              <div className="text-[11px] font-semibold text-emerald-300">
+            <div className="rounded-lg border border-verified-line bg-verified-tint p-3">
+              <div className="text-xs font-semibold text-verified-ink">
                 Per-Iteration `let`/`const` Frames
               </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-xs">
                 {((payload.values as number[]) ?? []).map((v, idx) => (
                   <span
                     key={idx}
-                    className="rounded border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-emerald-200"
+                    className="rounded-lg border border-verified-line bg-code px-2 py-0.5 text-verified-ink"
                   >
                     cb[{idx}] → frame#{idx}({v})
                   </span>
                 ))}
               </div>
-              <div className="mt-2 font-mono text-[11px] text-emerald-200">
+              <div className="mt-2 font-mono text-xs text-ink">
                 Post-loop return: <strong>{JSON.stringify(payload.expectedOutput)}</strong>
               </div>
             </div>
@@ -422,17 +442,17 @@ export function CounterexampleVisualizer({
         )}
       </div>
 
-      {/* 交互式步进执行轨迹调试器（支持单步/播放/直达分叉点） */}
+      {/* 交互式步进执行轨迹调试器 */}
       {traceFrames.length > 0 && activeFrame && (
-        <div className="mt-3 rounded-xl border border-slate-800 bg-[#0b101d] p-3">
+        <div className="mt-3 rounded-lg border border-line bg-inset p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <Zap className="h-3.5 w-3.5 text-amber-400" />
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              <Zap aria-hidden="true" className="h-3.5 w-3.5 text-pending" />
+              <span className="font-mono text-xs font-semibold uppercase tracking-wide text-ink-secondary">
                 Step-by-Step Counterexample Trace ({safeStepIdx + 1}/{traceFrames.length})
               </span>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 aria-label="Previous trace step"
@@ -441,22 +461,32 @@ export function CounterexampleVisualizer({
                   setStepIdx((i) => Math.max(0, i - 1));
                 }}
                 disabled={safeStepIdx === 0}
-                className="rounded-md border border-slate-700 bg-slate-900 p-1 text-slate-300 hover:border-sky-400 disabled:opacity-40"
+                className="rounded-lg border border-line-strong bg-surface p-1.5 text-ink-secondary transition-colors hover:border-brand hover:text-ink disabled:opacity-40"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
+                disabled={prefersReducedMotion}
+                title={
+                  prefersReducedMotion
+                    ? "Auto-replay disabled because prefers-reduced-motion is active"
+                    : "Replay trace steps"
+                }
                 onClick={() => {
                   if (!isPlaying && safeStepIdx >= traceFrames.length - 1) {
                     setStepIdx(0);
                   }
                   setIsPlaying((p) => !p);
                 }}
-                className="inline-flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+                className="inline-flex items-center gap-1 rounded-lg border border-brand-line bg-brand-tint px-2.5 py-1 text-xs font-medium text-brand-ink transition-colors hover:border-brand disabled:opacity-40"
               >
-                {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                {isPlaying ? "Pause" : "Replay"}
+                {isPlaying ? (
+                  <Pause aria-hidden="true" className="h-3.5 w-3.5" />
+                ) : (
+                  <Play aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+                <span>{isPlaying ? "Pause" : "Replay"}</span>
               </button>
               <button
                 type="button"
@@ -466,9 +496,9 @@ export function CounterexampleVisualizer({
                   setStepIdx((i) => Math.min(traceFrames.length - 1, i + 1));
                 }}
                 disabled={safeStepIdx >= traceFrames.length - 1}
-                className="rounded-md border border-slate-700 bg-slate-900 p-1 text-slate-300 hover:border-sky-400 disabled:opacity-40"
+                className="rounded-lg border border-line-strong bg-surface p-1.5 text-ink-secondary transition-colors hover:border-brand hover:text-ink disabled:opacity-40"
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
@@ -477,7 +507,7 @@ export function CounterexampleVisualizer({
                   setIsPlaying(false);
                   setStepIdx(firstDivergeIndex);
                 }}
-                className="rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/25"
+                className="rounded-lg border border-fault-line bg-fault-tint px-2.5 py-1 text-xs font-semibold text-fault-ink transition-colors hover:border-fault"
               >
                 Divergence
               </button>
@@ -488,15 +518,14 @@ export function CounterexampleVisualizer({
                   setIsPlaying(false);
                   setStepIdx(0);
                 }}
-                className="rounded-md border border-slate-700 bg-slate-900 p-1 text-slate-400 hover:text-slate-200"
+                className="rounded-lg border border-line-strong bg-surface p-1.5 text-ink-muted transition-colors hover:border-brand hover:text-ink"
               >
-                <RotateCcw className="h-3 w-3" />
+                <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
 
-          {/* 步进时间轴胶囊 */}
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             {traceFrames.map((f, idx) => (
               <button
                 key={f.step}
@@ -505,14 +534,14 @@ export function CounterexampleVisualizer({
                   setIsPlaying(false);
                   setStepIdx(idx);
                 }}
-                className={`rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                   idx === safeStepIdx
                     ? f.diverged
-                      ? "border-rose-400 bg-rose-500/25 text-rose-100"
-                      : "border-sky-400 bg-sky-500/25 text-sky-100"
+                      ? "border-fault bg-fault-tint text-fault-ink"
+                      : "border-brand bg-brand-tint text-brand-ink"
                     : f.diverged
-                      ? "border-rose-500/35 bg-rose-950/30 text-rose-300/90 hover:border-rose-400"
-                      : "border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700"
+                      ? "border-fault-line bg-surface text-fault-ink hover:border-fault"
+                      : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"
                 }`}
               >
                 S{f.step}: {f.label}
@@ -521,49 +550,48 @@ export function CounterexampleVisualizer({
             ))}
           </div>
 
-          {/* 当前帧详细状态对比 */}
-          <div className="mt-2.5 rounded-lg border border-slate-800/90 bg-slate-950/70 p-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-              <span className="font-semibold text-slate-200">
+          <div className="mt-2.5 rounded-lg border border-line bg-code p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-ink">
                 Step {activeFrame.step}: {activeFrame.label}
               </span>
               <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                   activeFrame.diverged
-                    ? "bg-rose-500/20 text-rose-300"
-                    : "bg-slate-800 text-slate-300"
+                    ? "border-fault-line bg-fault-tint text-fault-ink"
+                    : "border-line-strong bg-surface text-ink-secondary"
                 }`}
               >
                 {activeFrame.diverged ? "Mental Model Diverged" : "Aligned So Far"}
               </span>
             </div>
-            <p className="mt-1 font-mono text-[11px] text-slate-400">
+            <p className="mt-1.5 font-mono text-xs text-ink-muted">
               {activeFrame.stateSummary}
             </p>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div className="rounded-lg border border-rose-500/25 bg-rose-950/20 px-2.5 py-1.5 text-[11px]">
-                <span className="text-[10px] uppercase tracking-wider text-rose-300">
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-fault-line bg-fault-tint px-3 py-2 text-xs">
+                <span className="font-mono text-xs uppercase tracking-wide text-fault-ink">
                   Your Model State
                 </span>
-                <div className="mt-0.5 font-mono text-rose-100">
+                <div className="mt-1 break-words font-mono text-ink">
                   {activeFrame.studentValue}
                 </div>
               </div>
-              <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/20 px-2.5 py-1.5 text-[11px]">
-                <span className="text-[10px] uppercase tracking-wider text-emerald-300">
+              <div className="rounded-lg border border-verified-line bg-verified-tint px-3 py-2 text-xs">
+                <span className="font-mono text-xs uppercase tracking-wide text-verified-ink">
                   Deterministic Reality
                 </span>
-                <div className="mt-0.5 font-mono text-emerald-100">
+                <div className="mt-1 break-words font-mono text-ink">
                   {activeFrame.expectedValue}
                 </div>
               </div>
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-amber-200/90">
+            <p className="mt-2.5 text-[13px] leading-relaxed text-pending-ink">
               {activeFrame.note}
             </p>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

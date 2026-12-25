@@ -1,4 +1,9 @@
-import type { DiagnoseResponse, ScenarioSpec } from "./types";
+import type { DiagnoseResponse, PublicScenarioSpec, ScenarioSpec } from "./types";
+
+type ExportableScenario = Pick<
+  ScenarioSpec | PublicScenarioSpec,
+  "id" | "title" | "domain" | "mode" | "learningObjective"
+>;
 
 export interface DiagnosticExportPayload {
   schemaVersion: "1.0.0";
@@ -60,7 +65,7 @@ export interface DiagnosticExportPayload {
  * 构建机器可读的 JSON 学习诊断报告载荷（支持前端下载与教学留档）
  */
 export function buildDiagnosticReportJson(
-  scenario: ScenarioSpec,
+  scenario: ExportableScenario,
   diagnosis: DiagnoseResponse,
   verifiedMisconceptionIds: string[] = []
 ): DiagnosticExportPayload {
@@ -133,7 +138,7 @@ export function buildDiagnosticReportJson(
  * 构建适合学生复盘与教师归档的结构化 Markdown 诊断报告
  */
 export function buildDiagnosticReportMarkdown(
-  scenario: ScenarioSpec,
+  scenario: ExportableScenario,
   diagnosis: DiagnoseResponse,
   verifiedMisconceptionIds: string[] = []
 ): string {
