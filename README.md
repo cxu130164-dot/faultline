@@ -1,0 +1,116 @@
+# FaultLine — Build Beyond the Right Answer
+
+> **Misconception-Driven Interactive Debugger & Multi-Agent Socratic Sandbox**  
+> Built for **ConstructEd 2026** and **ForgeHacks December 2026 (`AI + Education` & Vixentio Multi-Agent Track)**.
+
+Most AI tutors optimize for the **Right-Answer Illusion**: students paste a prompt, receive a polished solution, pass a few standard test cases, and walk away believing they understand — while deep conceptual bugs remain untouched.
+
+**FaultLine** flips the paradigm from *answer generation* to **cognitive fault localization and transfer verification**:
+
+1. **Diagnose (AST + Bayesian Misconception Graph):** Parses student JavaScript with a real `acorn` ESTree AST analyzer (or evaluates quantitative probability/causal hypotheses) and updates an explicit **Bayesian Misconception Graph (BKT-M)** with traceable prior-to-posterior likelihood ratios.
+2. **Confront (Sandbox-Verified Minimal Counterexamples):** Executes student code against a hidden reference oracle inside an isolated `node:vm` sandbox (120 ms hard timeout, host-global isolation) to synthesize and verify the **smallest counterexample** that breaks the learner's mental model — even when 100% of surface tests pass.
+3. **Coach Without Spoiling (Anti-Leakage Socratic Guardrail):** Audits every Socratic coach draft with deterministic spoiler regexes and token-level Jaccard overlap against the reference solution, automatically intercepting and rewriting leaky drafts into 3-level scaffolded inquiry.
+4. **Verify Transfer (Stage 3 Teach-Back):** Passing tests only awards **Fragile Mastery**. Learners earn **Verified Mastery** only by diagnosing an AI apprentice carrying an analogous hidden misconception and breaking the apprentice's code in the live sandbox with their own counterexample.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    U["Student Code / Reasoning"] --> A1["Agent 1: Diagnostician<br/>Acorn AST + Surface Tests"]
+    A1 --> BG["Bayesian Misconception Graph<br/>P(M | E) Posterior Engine"]
+    BG --> A2["Agent 2: Adversarial Counterexample<br/>Candidate Synthesis & Ranking"]
+    A2 <-->|"Differential Verification<br/>(Reject Non-Diverging)"| SB["Isolated VM Sandbox<br/>& Deterministic Solvers"]
+    SB --> BG
+    SB --> A3["Agent 3: Socratic Coach<br/>3-Level Scaffold + Optional LLM"]
+    A3 --> A4["Agent 4: Guardrail & Verifier<br/>Anti-Leakage Audit + Mastery FSM"]
+    A4 -->|"Spoiler Intercepted -> Rewrite"| A3
+    A4 --> UI["Interactive Graph, Visual Counterexample<br/>& Live Multi-Agent Inspector"]
+    UI --> TB["Stage 3: Teach-Back Apprentice<br/>Fragile -> Verified Mastery"]
+```
+
+---
+
+## Multi-Agent Orchestration (Vixentio Highlight)
+
+FaultLine coordinates **4 specialized agents** paired with **2 deterministic verifiers**, exposed transparently inside the UI's **Live Multi-Agent Orchestration Inspector**:
+
+| # | Agent | Responsibility | Deterministic Tooling / Verification Loop |
+|---|---|---|---|
+| 1 | **Diagnostician Agent** | Extracts AST fault signatures, runs surface tests, and initializes misconception priors | `acorn_ast_parser`, `vm_surface_runner`, `bayesian_prior_init` |
+| 2 | **Adversarial Counterexample Agent** | Probes candidate counterexamples and ranks by minimality | Paired with `differential_vm_sandbox` — rejects non-diverging/hallucinated inputs before updating Bayesian posteriors |
+| 3 | **Socratic Coach Agent** | Produces Level 1 / 2 / 3 scaffolded hints grounded strictly in the verified counterexample | `scaffold_ladder` + optional live LLM (`OpenAI` / `Gemini` / `OpenRouter` / `DeepSeek` via BYOK) |
+| 4 | **Guardrail & Mastery Verifier Agent** | Audits coach drafts for code/numeric answer leakage; runs Stage 3 Teach-Back apprentice challenges | `token_jaccard_auditor`, `spoiler_pattern_guard`, `apprentice_vm_sandbox` |
+
+---
+
+## Cross-Disciplinary Scenario Suite (+ Custom Code Lab)
+
+1. **Greedy Coin Change Trap** (`Algorithms`) — Passes 100% of U.S. currency tests `[1, 5, 10, 25]`; exposed via `[1, 3, 4], 6` and `[2, 5], 6` visual coin stacks.
+2. **Binary Search Loop Invariant Fault-Line** (`Algorithms`) — Catches closed-interval `left < right` off-by-one and unfloored `(left + right) / 2` midpoint bugs with step-by-step `L/M/R` pointer traces.
+3. **Shared Reference Matrix Aliasing** (`Programming Models`) — Exposes `Array(rows).fill(Array(cols).fill(0))` heap pointer aliasing on 2D grids.
+4. **Recursion Odd-Branch & Negative-Exponent Collapse** (`Algorithms`) — Catches silent odd-factor drops and `Math.floor(-1 / 2) === -1` stack overflows.
+5. **Medical Test Base-Rate Paradox** (`Probability`) — Dismantles the 99%-accuracy prosecutor's fallacy using a deterministic 10,000-person natural-frequency cohort.
+6. **Simpson's Paradox in Clinical Trials** (`Causal Data`) — Reveals how unequal severity confounding reverses pooled treatment averages.
+7. **Custom Code Lab** — Paste any JavaScript student function, reference oracle, and probe inputs for live Acorn AST + differential minimal counterexample discovery.
+
+---
+
+## Reproducible Evaluation Benchmark (36 Samples)
+
+Run the full evaluation harness locally at any time via `npm run eval` (also viewable live in the **Evaluation (36 Samples)** tab):
+
+| Metric | Single-LLM Baseline | FaultLine (4-Agent + Verifiers) |
+|---|---|---|
+| **Answer Leakage Rate** *(lower is better)* | 86.1% | **0.0%** |
+| **Misconception Precision@1** | N/A *(no structured graph)* | **100.0%** |
+| **Sandbox-Verified Counterexample Validity** | 50.0% | **100.0%** |
+| **Guardrail Spoiler Interceptions** | 0 | **13 / 13 blocked (100%)** |
+| **Average Pipeline Latency** | — | **4.57 ms** *(deterministic mode)* |
+
+---
+
+## Quick Start
+
+FaultLine runs **100% out-of-the-box with zero API keys required** (Instant Deterministic Mode) and optionally supports any OpenAI-compatible LLM via the in-app **BYOK Settings** drawer or `.env.local`.
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Run unit & integration test suite (Vitest)
+npm test
+
+# 3. Reproduce the 36-sample benchmark (writes eval-report.json)
+npm run eval
+
+# 4. Launch local dev server
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### Optional Live LLM Environment Variables
+
+Copy `.env.example` to `.env.local` if you want server-side LLM augmentation:
+
+```bash
+FAULTLINE_LLM_API_KEY=your-key
+FAULTLINE_LLM_BASE_URL=https://api.openai.com/v1
+FAULTLINE_LLM_MODEL=gpt-4o-mini
+```
+
+Every LLM response still passes through the deterministic **Anti-Leakage Socratic Guardrail** before reaching learners.
+
+---
+
+## Verification & Testing
+
+- `npm run typecheck` — Strict TypeScript verification (`tsc --noEmit`)
+- `npm test` — Full Vitest suite covering Acorn AST analysis, VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, 4-agent orchestration, Teach-Back verification, Custom Code Lab, and the 36-sample benchmark
+- `npm run build` — Verified Next.js production build (ready for one-click Vercel deployment)
+
+## License
+
+MIT — see [LICENSE](./LICENSE).

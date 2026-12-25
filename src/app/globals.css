@@ -1,0 +1,53 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+:root {
+  --bg-canvas: #090d16;
+  --bg-surface: #111827;
+  --bg-elevated: #161f33;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+}
+
+body {
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  background-image:
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.08), transparent 36%),
+    radial-gradient(circle at 88% 8%, rgba(245, 158, 11, 0.06), transparent 34%);
+}
+
+code,
+pre,
+textarea.code-editor {
+  font-family:
+    "JetBrains Mono",
+    "Fira Code",
+    "Cascadia Code",
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+}
+
+.react-flow__controls button {
+  background-color: #161f33 !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
+  color: #cbd5e1 !important;
+}
+
+.react-flow__controls button:hover {
+  background-color: #1e293b !important;
+}
+
+.react-flow__attribution {
+  display: none !important;
+}
