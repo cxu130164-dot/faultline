@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Code2, Flame, Play, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Code2, Flame, Play, ShieldCheck } from "lucide-react";
 import type { CustomDiagnoseResponse, LlmConfig } from "@/lib/engine/types";
 
 interface Props {
@@ -45,11 +45,13 @@ export function CustomLabView({ llmConfig }: Props) {
   const [referenceCode, setReferenceCode] = useState(DEFAULT_REFERENCE_CODE);
   const [candidateInputsJson, setCandidateInputsJson] = useState(DEFAULT_INPUTS);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CustomDiagnoseResponse | null>(null);
 
   async function handleRun(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
+    setError(null);
     try {
       const resp = await fetch("/api/custom-diagnose", {
         method: "POST",
@@ -64,8 +66,21 @@ export function CustomLabView({ llmConfig }: Props) {
           llmConfig,
         }),
       });
-      const data = (await resp.json()) as CustomDiagnoseResponse;
+      const data = (await resp.json().catch(() => null)) as
+        | (CustomDiagnoseResponse & { error?: string })
+        | null;
+      if (!resp.ok || !data || !data.astReport) {
+        throw new Error(
+          data?.error ?? `Custom sandbox request failed (HTTP ${resp.status}).`
+        );
+      }
       setResult(data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Network timeout while probing custom sandbox. Please retry."
+      );
     } finally {
       setLoading(false);
     }
@@ -167,6 +182,15 @@ export function CustomLabView({ llmConfig }: Props) {
       </form>
 
       <div className="space-y-4 lg:col-span-5">
+        {error && (
+          <div className="rounded-2xl border border-rose-500/45 bg-rose-950/35 p-4 text-xs text-rose-200">
+            <div className="flex items-center gap-2 font-semibold text-rose-300">
+              <AlertTriangle className="h-4 w-4" />
+              Custom Sandbox Request Error
+            </div>
+            <p className="mt-1">{error}</p>
+          </div>
+        )}
         {!result ? (
           <div className="rounded-2xl border border-dashed border-slate-700 bg-[#111827]/50 p-6 text-center text-xs text-slate-400">
             Click &ldquo;Probe &amp; Discover Minimal Counterexample&rdquo; to execute Acorn AST parsing + isolated VM differential testing on your custom function.
@@ -197,7 +221,17 @@ export function CustomLabView({ llmConfig }: Props) {
               </div>
             </div>
 
-            {result.minimalCounterexample ? (
+            {!result.parseOk ? (
+              <div className="rounded-2xl border border-amber-500/45 bg-amber-950/25 p-4 text-xs text-amber-200">
+                <div className="flex items-center gap-2 font-semibold text-amber-300">
+                  <AlertTriangle className="h-4 w-4" />
+                  Input / Syntax Validation Failed
+                </div>
+                <p className="mt-1.5 font-mono text-[11px] text-amber-100/90">
+                  {result.parseError ?? "Unable to parse code or probe input matrix."}
+                </p>
+              </div>
+            ) : result.minimalCounterexample ? (
               <div className="rounded-2xl border border-rose-500/45 bg-[#14101d] p-4">
                 <div className="flex items-center gap-2 text-rose-300">
                   <Flame className="h-4 w-4" />

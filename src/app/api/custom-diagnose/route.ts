@@ -3,14 +3,22 @@ import { runCustomDiagnostic } from "@/lib/engine/orchestrator";
 import type { CustomDiagnoseRequest } from "@/lib/engine/types";
 
 export async function POST(request: Request) {
+  let body: CustomDiagnoseRequest;
   try {
-    const body = (await request.json()) as CustomDiagnoseRequest;
-    if (!body?.functionName || !body?.studentCode || !body?.referenceCode) {
-      return NextResponse.json(
-        { error: "Missing required fields: functionName, studentCode, referenceCode" },
-        { status: 400 }
-      );
-    }
+    body = (await request.json()) as CustomDiagnoseRequest;
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid JSON request body." },
+      { status: 400 }
+    );
+  }
+  if (!body?.functionName || !body?.studentCode || !body?.referenceCode) {
+    return NextResponse.json(
+      { error: "Missing required fields: functionName, studentCode, referenceCode" },
+      { status: 400 }
+    );
+  }
+  try {
     const result = await runCustomDiagnostic(body);
     return NextResponse.json(result);
   } catch (err) {

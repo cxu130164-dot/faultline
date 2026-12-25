@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -10,6 +10,7 @@ import {
   Download,
   FlaskConical,
   KeyRound,
+  Link2,
   Play,
   ShieldAlert,
   Sparkles,
@@ -17,6 +18,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { SCENARIO_CATALOG } from "@/lib/scenarios/catalog";
+import {
+  buildShareUrl,
+  parseShareParams,
+  type FaultLineTab,
+} from "@/lib/scenarios/share-link";
 import {
   buildDiagnosticReportJson,
   buildDiagnosticReportMarkdown,
@@ -30,10 +36,13 @@ import { BayesianGraphCanvas } from "./BayesianGraphCanvas";
 import { BenchmarkView } from "./BenchmarkView";
 import { CounterexampleVisualizer } from "./CounterexampleVisualizer";
 import { CustomLabView } from "./CustomLabView";
-import { MultiAgentInspector } from "./MultiAgentInspector";
+import {
+  MultiAgentInspector,
+  type SocraticDialogueTurn,
+} from "./MultiAgentInspector";
 import { TeachBackPanel } from "./TeachBackPanel";
 
-type ActiveTab = "sandbox" | "custom" | "benchmark";
+type ActiveTab = FaultLineTab;
 
 const DOMAIN_BADGE: Record<ScenarioSpec["domain"], string> = {
   algorithms: "bg-sky-500/15 text-sky-300 border-sky-500/30",
@@ -72,12 +81,20 @@ export function FaultLineApp() {
     model: "gpt-4o-mini",
   });
 
-  // 诊断结果与已通过 Teach-Back 验证的误区集合
+  // 诊断结果、多轮追问对话、错误提示与已通过 Teach-Back 验证的误区集合
   const [loading, setLoading] = useState(false);
+  const [askingFollowUp, setAskingFollowUp] = useState(false);
+  const [diagnosisError, setDiagnosisError] = useState<string | null>(null);
+  const [followUpError, setFollowUpError] = useState<string | null>(null);
   const [diagnosis, setDiagnosis] = useState<DiagnoseResponse | null>(null);
+  const [dialogueTurns, setDialogueTurns] = useState<SocraticDialogueTurn[]>([]);
   const [verifiedMisconceptions, setVerifiedMisconceptions] = useState<
     Record<string, string[]>
   >({});
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  // 请求序号与会话版本号：防止快速切换场景/预设时旧异步响应覆写新界面
+  const mainRequestSeqRef = useRef(0);
+  const sessionVersionRef = useRef(0);
 
   const runDiagnosis = useCallback(
     async (overrides?: {
@@ -88,9 +105,22 @@ export function FaultLineApp() {
       assumptionOverride?: string;
       scaffoldOverride?: 1 | 2 | 3;
       simulateLeakOverride?: boolean;
+      followUpOverride?: string;
     }) => {
       const targetScenario = overrides?.scenarioObj ?? scenario;
-      setLoading(true);
+      const isFollowUp = Boolean(overrides?.followUpOverride?.trim());
+      const reqSessionVersion = sessionVersionRef.current;
+      const reqSeq = isFollowUp ? mainRequestSeqRef.current : ++mainRequestSeqRef.current;
+      const turnIndexAtSend = dialogueTurns.length;
+      const activeScaffold = overrides?.scaffoldOverride ?? scaffoldLevel;
+
+      if (isFollowUp) {
+        setAskingFollowUp(true);
+        setFollowUpError(null);
+      } else {
+        setLoading(true);
+        setDiagnosisError(null);
+      }
       try {
         const cleanLlm = llmConfig.apiKey?.trim() ? llmConfig : undefined;
         const resp = await fetch("/api/diagnose", {
@@ -111,15 +141,83 @@ export function FaultLineApp() {
                 ? (overrides?.hypothesisOverride ?? hypothesisId)
                 : undefined,
             studentAssumption: overrides?.assumptionOverride ?? studentAssumption,
-            scaffoldLevel: overrides?.scaffoldOverride ?? scaffoldLevel,
+            scaffoldLevel: activeScaffold,
+            studentFollowUp: overrides?.followUpOverride,
+            followUpTurnIndex: isFollowUp ? turnIndexAtSend : undefined,
             simulateDraftLeakage: overrides?.simulateLeakOverride ?? simulateLeak,
             llmConfig: cleanLlm,
           }),
         });
-        const data = (await resp.json()) as DiagnoseResponse;
-        setDiagnosis(data);
+        const data = (await resp.json().catch(() => null)) as
+          | (DiagnoseResponse & { error?: string })
+          | null;
+        if (!resp.ok || !data || !data.bayesianGraph) {
+          throw new Error(
+            data?.error ?? `Diagnostic request failed (HTTP ${resp.status}). Please retry.`
+          );
+        }
+
+        // 若响应到达前已切换场景或发起更新请求，则安全丢弃陈旧响应
+        if (isFollowUp) {
+          if (reqSessionVersion !== sessionVersionRef.current) return;
+        } else if (reqSeq !== mainRequestSeqRef.current) {
+          return;
+        }
+
+        if (isFollowUp && overrides?.followUpOverride) {
+          // 保留顶部原始主诊断与 Socratic 提示不被覆盖，仅更新追踪记录与多轮对话气泡
+          setDiagnosis((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  agentTrace: data.agentTrace,
+                  totalDurationMs: data.totalDurationMs,
+                }
+              : data
+          );
+          const isRefusal = /won't hand over|spoiler locked/i.test(
+            data.socraticMessage
+          );
+          const displayedScaffold = isRefusal
+            ? ((turnIndexAtSend === 0 ? 2 : 3) as 1 | 2 | 3)
+            : (Math.min(3, Math.max(activeScaffold, 1) + 1 + turnIndexAtSend) as
+                | 1
+                | 2
+                | 3);
+          setDialogueTurns((prev) => [
+            ...prev,
+            {
+              id: `${Date.now()}-${prev.length}`,
+              learnerQuestion: overrides.followUpOverride!,
+              coachReply: data.socraticMessage,
+              guardrailIntercepted: data.guardrail.leakageDetected,
+              refusalPolicyApplied: isRefusal,
+              scaffoldLevel: displayedScaffold,
+            },
+          ]);
+        } else {
+          setDiagnosis(data);
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Network timeout while contacting diagnostic sandbox. Please try again.";
+        if (isFollowUp) {
+          if (reqSessionVersion === sessionVersionRef.current) {
+            setFollowUpError(message);
+          }
+        } else if (reqSeq === mainRequestSeqRef.current) {
+          setDiagnosisError(message);
+        }
       } finally {
-        setLoading(false);
+        if (isFollowUp) {
+          if (reqSessionVersion === sessionVersionRef.current) {
+            setAskingFollowUp(false);
+          }
+        } else if (reqSeq === mainRequestSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [
@@ -131,16 +229,40 @@ export function FaultLineApp() {
       scaffoldLevel,
       simulateLeak,
       llmConfig,
+      dialogueTurns.length,
     ]
   );
 
-  // 切换场景时重置输入并自动触发一次即时诊断，评委打开页面 1 秒内就能看到全套可视化！
-  function handleSelectScenario(next: ScenarioSpec) {
+  // 切换场景时严格重置输入、脚手架层级、剧透测试开关与追问对话，按需同步地址栏参数
+  function handleSelectScenario(
+    next: ScenarioSpec,
+    presetId?: string,
+    options?: { syncUrl?: boolean }
+  ) {
+    sessionVersionRef.current += 1;
     setScenarioId(next.id);
     setScaffoldLevel(1);
     setSimulateLeak(false);
+    setDialogueTurns([]);
+    setDiagnosisError(null);
+    setFollowUpError(null);
+    setAskingFollowUp(false);
+    if (
+      options?.syncUrl !== false &&
+      typeof window !== "undefined" &&
+      window.location.search
+    ) {
+      const synced = buildShareUrl(window.location.origin, window.location.pathname, {
+        tab: "sandbox",
+        scenarioId: next.id,
+        presetId,
+      });
+      window.history.replaceState(null, "", synced);
+    }
     if (next.mode === "code") {
-      const preset = next.codePresets?.[0];
+      const preset =
+        (presetId ? next.codePresets?.find((p) => p.id === presetId) : undefined) ??
+        next.codePresets?.[0];
       const nextCode = preset?.code ?? "";
       const nextAssumption = preset?.studentAssumption ?? "";
       setCode(nextCode);
@@ -154,9 +276,13 @@ export function FaultLineApp() {
       });
     } else {
       const rSpec = next.reasoningSpec!;
-      const nextVal = rSpec.intuitiveWrongDefault;
-      const nextHyp = rSpec.hypothesisChoices[0]?.id ?? "";
-      const nextAssump = rSpec.reasoningPresets[0]?.explanation ?? "";
+      const preset =
+        (presetId
+          ? rSpec.reasoningPresets.find((p) => p.id === presetId)
+          : undefined) ?? rSpec.reasoningPresets[0];
+      const nextVal = preset?.value ?? rSpec.intuitiveWrongDefault;
+      const nextHyp = preset?.hypothesisId ?? rSpec.hypothesisChoices[0]?.id ?? "";
+      const nextAssump = preset?.explanation ?? "";
       setReasoningValue(nextVal);
       setHypothesisId(nextHyp);
       setStudentAssumption(nextAssump);
@@ -171,15 +297,15 @@ export function FaultLineApp() {
     }
   }
 
-  // 初次挂载自动运行默认场景诊断
+  // 初次挂载解析白名单分享链接参数并自动运行初始诊断
   useEffect(() => {
-    void runDiagnosis({
-      scenarioObj: SCENARIO_CATALOG[0],
-      codeOverride: SCENARIO_CATALOG[0].codePresets?.[0]?.code ?? "",
-      assumptionOverride: SCENARIO_CATALOG[0].codePresets?.[0]?.studentAssumption ?? "",
-      scaffoldOverride: 1,
-      simulateLeakOverride: false,
-    });
+    const parsed = parseShareParams(window.location.search);
+    setActiveTab(parsed.tab);
+    const initialScenario =
+      (parsed.scenarioId
+        ? SCENARIO_CATALOG.find((s) => s.id === parsed.scenarioId)
+        : undefined) ?? SCENARIO_CATALOG[0];
+    handleSelectScenario(initialScenario, parsed.presetId, { syncUrl: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -256,6 +382,34 @@ export function FaultLineApp() {
     window.setTimeout(() => setExportNotice(null), 2600);
   }
 
+  function handleCopyShareLink() {
+    const activePresetId =
+      scenario.mode === "code"
+        ? scenario.codePresets?.find((p) => p.code === code)?.id
+        : scenario.reasoningSpec?.reasoningPresets.find(
+            (p) => Math.abs(p.value - reasoningValue) < 0.2
+          )?.id;
+    const shareUrl = buildShareUrl(
+      window.location.origin,
+      window.location.pathname,
+      {
+        tab: activeTab,
+        scenarioId: scenario.id,
+        presetId: activePresetId,
+      }
+    );
+    void navigator.clipboard?.writeText(shareUrl).catch(() => {});
+    window.history.replaceState(null, "", shareUrl);
+    const notice =
+      activeTab === "custom"
+        ? "Copied Custom Code Lab link (raw custom code is intentionally excluded)"
+        : activeTab === "sandbox" && !activePresetId
+          ? "Copied scenario link (custom code edits are not embedded for safety)"
+          : "Classroom share link copied";
+    setShareNotice(notice);
+    window.setTimeout(() => setShareNotice(null), 2800);
+  }
+
   return (
     <div className="min-h-screen pb-14">
       {/* 顶部科研工作台导航栏 */}
@@ -292,7 +446,17 @@ export function FaultLineApp() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    if (typeof window !== "undefined" && window.location.search) {
+                      const synced = buildShareUrl(
+                        window.location.origin,
+                        window.location.pathname,
+                        { tab: item.id, scenarioId: scenario.id }
+                      );
+                      window.history.replaceState(null, "", synced);
+                    }
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                     activeTab === item.id
                       ? "bg-sky-500/20 text-sky-200 shadow-sm"
@@ -306,23 +470,39 @@ export function FaultLineApp() {
             })}
           </nav>
 
-          {/* 引擎状态与可选 BYOK LLM 设置按钮 */}
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-700/90 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-400/60"
-          >
-            <KeyRound className="h-3.5 w-3.5 text-sky-400" />
-            <span>
-              {llmConfig.apiKey?.trim()
-                ? `Live LLM (${llmConfig.model})`
-                : "Instant Deterministic Mode"}
-            </span>
-          </button>
+          {/* 分享链接 + 引擎状态与可选 BYOK LLM 设置按钮 */}
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700/90 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-400/60"
+              title="Copy shareable scenario link for classroom use"
+            >
+              <Link2 className="h-3.5 w-3.5 text-amber-300" />
+              <span>{shareNotice ? "Copied" : "Share"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-700/90 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-400/60"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-sky-400" />
+              <span>
+                {llmConfig.apiKey?.trim()
+                  ? `Live LLM (${llmConfig.model})`
+                  : "Instant Deterministic Mode"}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1440px] px-4 pt-5 sm:px-6">
+        {shareNotice && (
+          <div className="mb-3 rounded-xl border border-amber-500/35 bg-amber-950/30 px-3.5 py-2 text-xs text-amber-200">
+            {shareNotice}
+          </div>
+        )}
         {activeTab === "sandbox" && (
           <div className="space-y-5">
             {/* 8 大跨学科场景选择条（4x2 网格） */}
@@ -401,6 +581,10 @@ export function FaultLineApp() {
                             key={preset.id}
                             type="button"
                             onClick={() => {
+                              sessionVersionRef.current += 1;
+                              setDialogueTurns([]);
+                              setFollowUpError(null);
+                              setAskingFollowUp(false);
                               setCode(preset.code);
                               setStudentAssumption(preset.studentAssumption);
                               void runDiagnosis({
@@ -497,6 +681,10 @@ export function FaultLineApp() {
                             key={p.id}
                             type="button"
                             onClick={() => {
+                              sessionVersionRef.current += 1;
+                              setDialogueTurns([]);
+                              setFollowUpError(null);
+                              setAskingFollowUp(false);
                               setReasoningValue(p.value);
                               setHypothesisId(p.hypothesisId);
                               setStudentAssumption(p.explanation);
@@ -609,6 +797,21 @@ export function FaultLineApp() {
                       </button>
                     </div>
                   </div>
+                  {diagnosisError && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/45 bg-rose-950/35 px-3 py-2 text-xs text-rose-200">
+                      <span>
+                        <strong className="text-rose-300">Diagnostic Error: </strong>
+                        {diagnosisError}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void runDiagnosis()}
+                        className="rounded-lg border border-rose-400/50 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-100 hover:bg-rose-500/30"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
                   {exportNotice && (
                     <div className="mt-2 rounded-lg border border-emerald-500/35 bg-emerald-950/30 px-3 py-1.5 text-[11px] text-emerald-200">
                       {exportNotice}
@@ -672,12 +875,32 @@ export function FaultLineApp() {
                       agentTrace={diagnosis.agentTrace}
                       scaffoldLevel={scaffoldLevel}
                       totalDurationMs={diagnosis.totalDurationMs}
+                      dialogueTurns={dialogueTurns}
+                      askingFollowUp={askingFollowUp}
+                      followUpError={followUpError}
+                      onAskFollowUp={(q) => {
+                        void runDiagnosis({ followUpOverride: q });
+                      }}
                       onChangeScaffold={(lvl) => {
                         setScaffoldLevel(lvl);
                         void runDiagnosis({ scaffoldOverride: lvl });
                       }}
                     />
                   </>
+                ) : diagnosisError ? (
+                  <div className="rounded-2xl border border-rose-500/40 bg-rose-950/20 p-8 text-center">
+                    <p className="text-sm font-semibold text-rose-200">
+                      Unable to complete initial diagnosis
+                    </p>
+                    <p className="mt-1 text-xs text-rose-200/80">{diagnosisError}</p>
+                    <button
+                      type="button"
+                      onClick={() => void runDiagnosis()}
+                      className="mt-4 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                    >
+                      Retry Diagnosis
+                    </button>
+                  </div>
                 ) : (
                   <div className="rounded-2xl border border-slate-800 bg-[#111827]/90 p-10 text-center text-sm text-slate-400">
                     Initializing deterministic sandbox and multi-agent cognitive pipeline...

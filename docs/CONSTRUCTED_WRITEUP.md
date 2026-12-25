@@ -2,6 +2,7 @@
 
 > **Theme Alignment**: *Build beyond the right answer to construct a new educational future.*  
 > **Suggested Track Pathways**: `App/Software Development` + `Machine Learning/AI Workflow` (`Understand and Diagnose` & `Explain and Explore`)  
+> **Live Prototype**: https://faultline-f9pt.netlify.app/  
 > **Public Repository**: https://github.com/cxu130164-dot/faultline
 
 ---
@@ -49,7 +50,7 @@ To move beyond anecdotal demos, FaultLine ships with an automated, reproducible 
 | **Misconception Precision@1** | N/A *(unstructured chat)* | **100.0%** | AST + sandbox fingerprints reliably pinpoint the top fault |
 | **Verified Counterexample Validity** | 50.0% | **100.0%** | Differential VM execution filters out non-failing inputs |
 | **Spoiler Draft Interceptions** | 0 | **17 / 17 blocked** | Every injected leaky coach draft was caught and rewritten |
-| **Average Pipeline Latency** | — | **4.45 ms** | Instantaneous feedback even without external API calls |
+| **Average Pipeline Latency** | — | **~5–6 ms** | Instantaneous feedback even without external API calls (see `eval-report.json`) |
 
 ### Limitations & Honest Error Analysis
 1. **Novel Unmodeled Misconceptions**: In the curated scenarios, Bayesian Precision@1 benefits from pre-authored misconception priors and AST rules. For arbitrary unknown misconceptions in free-form code, FaultLine currently relies on the **Custom Code Lab**'s differential sandbox + optional LLM synthesis, where structured prior tracking is not yet auto-generated.

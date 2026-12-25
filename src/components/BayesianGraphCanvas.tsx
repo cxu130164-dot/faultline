@@ -192,6 +192,11 @@ export function BayesianGraphCanvas({ graph }: Props) {
     [graph.nodes]
   );
 
+  // 切换场景时自动重新聚焦到当前场景的主导误区节点
+  useEffect(() => {
+    setSelectedId(graph.topMisconceptionId ?? graph.nodes[0]?.id ?? null);
+  }, [graphKey, graph.topMisconceptionId, graph.nodes]);
+
   const selectedNode = useMemo(() => {
     return (
       graph.nodes.find((n) => n.id === selectedId) ??

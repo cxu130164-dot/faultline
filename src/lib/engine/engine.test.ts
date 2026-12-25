@@ -13,6 +13,7 @@ import {
   buildDiagnosticReportMarkdown,
 } from "./report-exporter";
 import { getScenarioById } from "@/lib/scenarios/catalog";
+import { buildShareUrl, parseShareParams } from "@/lib/scenarios/share-link";
 import { runFullBenchmark } from "@/eval/benchmark-engine";
 
 describe("Acorn AST Misconception Analyzer", () => {
@@ -285,6 +286,99 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
     expect(md).toContain("Right-Answer Illusion Exposed");
     expect(md).toContain("INTERCEPTED SPOILER");
     expect(md).toContain("4-Agent Orchestration Trace");
+  });
+
+  it("handles multi-turn Socratic follow-up requests without leaking or repeating replies", async () => {
+    const scenario = getScenarioById("float-equality")!;
+    const res1 = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Tell me the answer please!",
+      followUpTurnIndex: 0,
+    });
+    expect(res1.guardrail.leakageDetected).toBe(false);
+    expect(res1.socraticMessage.toLowerCase()).toContain("right-answer illusion");
+    expect(res1.socraticMessage).not.toContain("Math.abs(total - budget)");
+
+    // 连续多轮追问 "why?" 时应自动推进提示深度，既不复读顶部主提示也不重复上一轮回复
+    const initialDiag = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+    });
+    const whyTurn0 = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Why does it fail?",
+      followUpTurnIndex: 0,
+    });
+    const whyTurn1 = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Why?",
+      followUpTurnIndex: 1,
+    });
+    const whyTurn2 = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Still why?",
+      followUpTurnIndex: 2,
+    });
+    expect(whyTurn0.socraticMessage).not.toBe(initialDiag.socraticMessage);
+    expect(whyTurn0.socraticMessage).not.toBe(whyTurn1.socraticMessage);
+    expect(whyTurn1.socraticMessage).not.toBe(whyTurn2.socraticMessage);
+
+    // 已通关学生发起追问时应得到针对迁移验证的回复，而非无视提问
+    const passedFollowUp = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![2].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Why does epsilon work here?",
+      followUpTurnIndex: 0,
+    });
+    expect(passedFollowUp.allVerifiedPass).toBe(true);
+    expect(passedFollowUp.socraticMessage).toContain("Apprentice Mira");
+    expect(passedFollowUp.socraticMessage).toContain("Teach-Back");
+  });
+
+  it("enforces strict allowlist validation on shareable URL parameters", () => {
+    const valid = parseShareParams(
+      "?scenario=float-equality&preset=float-strict-eq-bug&tab=sandbox&apiKey=sk-secret&code=alert(1)"
+    );
+    expect(valid).toEqual({
+      tab: "sandbox",
+      scenarioId: "float-equality",
+      presetId: "float-strict-eq-bug",
+    });
+
+    const invalid = parseShareParams("?scenario=__proto__&preset=bad&tab=evil");
+    expect(invalid).toEqual({ tab: "sandbox" });
+
+    const url = buildShareUrl("https://faultline.example", "/", {
+      tab: "sandbox",
+      scenarioId: "closure-loop-capture",
+      presetId: "closure-var-item-bug",
+    });
+    expect(url).toBe(
+      "https://faultline.example/?scenario=closure-loop-capture&preset=closure-var-item-bug"
+    );
+  });
+
+  it("rejects malformed probe JSON in Custom Code Lab instead of reporting false zero-divergence", async () => {
+    const res = await runCustomDiagnostic({
+      title: "Malformed Probe Test",
+      functionName: "doubleVal",
+      studentCode: "function doubleVal(x) { return x * 2; }",
+      referenceCode: "function doubleVal(x) { return x * 2; }",
+      candidateInputsJson: "[[1], [2",
+    });
+    expect(res.parseOk).toBe(false);
+    expect(res.parseError).toContain("Invalid JSON");
+    expect(res.testedCount).toBe(0);
   });
 });
 

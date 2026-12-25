@@ -32,6 +32,66 @@ function pickScaffoldText(
 }
 
 /**
+ * 确定性多轮苏格拉底追问生成器：
+ * - 广覆盖识别直接求答案/要代码/要修复等常见表达并拒绝泄题
+ * - 依据 followUpTurnIndex 逐轮递进脚手架深度，避免连续追问重复同一回复
+ * - 同时支持已通关（allVerifiedPass）学生的原理解析与迁移追问
+ */
+function buildDeterministicFollowUpReply(
+  followUp: string,
+  misconception: MisconceptionSpec,
+  conflictPrompt: string | undefined,
+  scaffoldLevel: 1 | 2 | 3,
+  turnIndex = 0,
+  allVerifiedPass = false
+): string {
+  const trimmed = followUp.trim();
+  const lower = trimmed.toLowerCase();
+
+  // 1. 已通过所有反例验证的学习者追问：给出概念巩固与 Stage 3 Teach-Back 引导
+  if (allVerifiedPass) {
+    if (/why|how|pass|work|invariant|concept/i.test(lower)) {
+      return `Your current model avoids the "${misconception.name}" fault across every adversarial probe. To lock in durable transfer, jump into Stage 3 (Teach-Back) and test whether you can spot the exact same flaw in ${misconception.teachBack.apprenticeName}'s reasoning.`;
+    }
+    return `Great question — your solution already survived every counterexample for "${misconception.shortLabel}". Use Stage 3 (Teach-Back) to explain the core invariant to ${misconception.teachBack.apprenticeName} and upgrade from Fragile to Verified Mastery.`;
+  }
+
+  // 2. 广覆盖识别直接要答案/要代码/要修复的套话，拒绝剧透并随轮次变化引回反例
+  if (
+    /give me.*(code|answer|solution|fix)|tell me.*(answer|solution|fix|code)|show me.*(code|answer|solution|fix)|just (fix|tell|give|solve)|write (it|the code) for me|what('s| is) the (right |exact |correct )?(answer|solution|fix)|solve (it|this)|spoiler|solution please/i.test(
+      trimmed
+    )
+  ) {
+    if (turnIndex === 0) {
+      return `I won't hand over the final solution — that fuels the Right-Answer Illusion. Instead, examine the verified counterexample (${conflictPrompt ?? misconception.name}): ${misconception.socraticLadder.level2Confront}`;
+    }
+    return `Still keeping the spoiler locked! Look one level closer at the failing trace: ${misconception.socraticLadder.level3Scaffold}`;
+  }
+
+  // 3. 若学生已经提及核心原理解题关键词，肯定并推进到动手修改与 Stage 3 验证
+  const matchedKeywords = misconception.teachBack.keyPrincipleKeywords.filter((kw) =>
+    lower.includes(kw.toLowerCase())
+  );
+  if (matchedKeywords.length > 0) {
+    return `You're zeroing in on the right concept (${matchedKeywords.slice(0, 2).join(", ")})! Apply that insight to your model, re-run the sandbox to confirm zero counterexamples, and then complete Stage 3 (Teach-Back) to verify transfer.`;
+  }
+
+  // 4. 一般追问：始终推进到比当前主提示更深一层或具体追踪步，绝不复读顶部主提示
+  const baseLevel = Math.max(scaffoldLevel, 1);
+  const effectiveLevel = Math.min(3, baseLevel + 1 + turnIndex) as 1 | 2 | 3;
+  if (turnIndex === 0 && baseLevel < 3) {
+    return `${pickScaffoldText(misconception, effectiveLevel)} (Check the marked Divergence step in the counterexample trace above.)`;
+  }
+  if (turnIndex === 1 && baseLevel === 1) {
+    return `${pickScaffoldText(misconception, 3)} (Compare your model state against Deterministic Reality at the Divergence frame.)`;
+  }
+  if (turnIndex % 2 === 0) {
+    return `Next concrete step (L3 focus): ${misconception.socraticLadder.level3Scaffold} Inspect the Divergence step above, revise one assumption, and re-run Diagnose.`;
+  }
+  return `Trace check (L3 focus): Walk through the failing case (${conflictPrompt ?? misconception.shortLabel}) one operation at a time and pinpoint the first variable that diverges from your expectation.`;
+}
+
+/**
  * 核心四 Agent 协同诊断流水线：
  * 1. Diagnostician Agent：AST 静态分析 + 表面样例探测 + 贝叶斯初步归因
  * 2. Adversarial Counterexample Agent ⇄ Deterministic Sandbox Verifier：生成并经沙箱实跑验证最小反例
@@ -148,6 +208,15 @@ export async function runDiagnosticPipeline(
     let safeFallback: string;
     if (!astReport.parseOk) {
       safeFallback = `Your code currently has a syntax error (${astReport.parseError}). Fix the syntax first so our sandbox can probe your underlying mental model.`;
+    } else if (req.studentFollowUp?.trim()) {
+      safeFallback = buildDeterministicFollowUpReply(
+        req.studentFollowUp,
+        activeMisconception,
+        verification.verified?.cognitiveConflictPrompt,
+        scaffoldLevel,
+        req.followUpTurnIndex ?? 0,
+        allVerifiedPass
+      );
     } else if (allVerifiedPass) {
       safeFallback =
         "Your implementation survived every adversarial counterexample! Passing tests marks Fragile Mastery — step into Stage 3 (Teach-Back) and catch an AI apprentice making the same subtle mistake to earn Verified Mastery.";
@@ -305,9 +374,18 @@ export async function runDiagnosticPipeline(
     scenario.misconceptions.find((m) => m.id === (failingIds[0] ?? graph.topMisconceptionId)) ??
     scenario.misconceptions[0];
 
-  const safeFallback = check.passed
-    ? "Your quantitative reasoning matches the deterministic model! Now prove durable transfer in Stage 3 (Teach-Back) by refuting an AI apprentice's flawed argument."
-    : pickScaffoldText(activeMisconception, scaffoldLevel);
+  const safeFallback = req.studentFollowUp?.trim()
+    ? buildDeterministicFollowUpReply(
+        req.studentFollowUp,
+        activeMisconception,
+        check.verifiedCounterexample?.cognitiveConflictPrompt,
+        scaffoldLevel,
+        req.followUpTurnIndex ?? 0,
+        check.passed
+      )
+    : check.passed
+      ? "Your quantitative reasoning matches the deterministic model! Now prove durable transfer in Stage 3 (Teach-Back) by refuting an AI apprentice's flawed argument."
+      : pickScaffoldText(activeMisconception, scaffoldLevel);
 
   let draft = safeFallback;
   if (req.simulateDraftLeakage && !check.passed) {
@@ -557,13 +635,49 @@ export async function runCustomDiagnostic(
   }
 
   let candidateList: unknown[][] = [];
+  let inputParseError: string | undefined;
   try {
     const parsed = JSON.parse(req.candidateInputsJson);
-    if (Array.isArray(parsed)) {
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      inputParseError =
+        "Probe Input Matrix must be a non-empty JSON array of argument arrays (e.g. [[[-5]], [[-3, -2]]]).";
+    } else {
       candidateList = parsed.map((item) => (Array.isArray(item) ? item : [item]));
     }
-  } catch {
-    candidateList = [];
+  } catch (err) {
+    inputParseError = `Invalid JSON in Probe Input Matrix: ${err instanceof Error ? err.message : "Syntax error"}`;
+  }
+
+  if (inputParseError) {
+    const emptyScenario = getScenarioById("coin-change-greedy")!;
+    trace.push({
+      stepIndex: 2,
+      agentId: "counterexample",
+      agentName: "Adversarial Counterexample Agent",
+      role: "Differential Custom Sandbox Probe",
+      status: "intercepted",
+      engineMode: "deterministic",
+      durationMs: 0.2,
+      inputSummary: "Validating custom probe input JSON array.",
+      outputSummary: inputParseError,
+      toolsUsed: ["input_matrix_validator"],
+    });
+    return {
+      parseOk: false,
+      parseError: inputParseError,
+      astReport,
+      testedCount: 0,
+      failingCount: 0,
+      minimalCounterexample: null,
+      guardrail: enforceAntiLeakageGuardrail({
+        draftText: inputParseError,
+        safeFallbackText: inputParseError,
+        scaffoldLevel: 1,
+        scenario: emptyScenario,
+      }),
+      socraticPrompt: inputParseError,
+      agentTrace: trace,
+    };
   }
 
   const failing: {
