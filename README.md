@@ -1,7 +1,8 @@
 # FaultLine — Build Beyond the Right Answer
 
 > **Misconception-Driven Interactive Debugger & Multi-Agent Socratic Sandbox**  
-> Built for **ConstructEd 2026** and **ForgeHacks December 2026 (`AI + Education` & Vixentio Multi-Agent Track)**.
+> Built for **ConstructEd 2026** and **ForgeHacks December 2026 (`AI + Education` & Vixentio Multi-Agent Track)**.  
+> **Repository**: https://github.com/cxu130164-dot/faultline
 
 Most AI tutors optimize for the **Right-Answer Illusion**: students paste a prompt, receive a polished solution, pass a few standard test cases, and walk away believing they understand — while deep conceptual bugs remain untouched.
 

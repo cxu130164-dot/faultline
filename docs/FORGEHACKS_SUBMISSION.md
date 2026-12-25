@@ -3,7 +3,7 @@
 - **Track**: `AI + Education`
 - **Eligible Additional Prizes**: Overall Prizes, `The Vixentio Prize` (Multi-Agent Orchestration)
 - **Live Demo**: `<ADD_YOUR_VERCEL_URL_HERE>`
-- **Public Repository**: `<ADD_YOUR_GITHUB_URL_HERE>`
+- **Public Repository**: https://github.com/cxu130164-dot/faultline
 - **Demo Video (<= 3 min)**: `<ADD_YOUR_YOUTUBE_URL_HERE>`
 
 ---

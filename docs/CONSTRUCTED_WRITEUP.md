@@ -1,7 +1,8 @@
 # ConstructEd 2026 — Project Write-Up: FaultLine
 
 > **Theme Alignment**: *Build beyond the right answer to construct a new educational future.*  
-> **Suggested Track Pathways**: `App/Software Development` + `Machine Learning/AI Workflow` (`Understand and Diagnose` & `Explain and Explore`)
+> **Suggested Track Pathways**: `App/Software Development` + `Machine Learning/AI Workflow` (`Understand and Diagnose` & `Explain and Explore`)  
+> **Public Repository**: https://github.com/cxu130164-dot/faultline
 
 ---
 
