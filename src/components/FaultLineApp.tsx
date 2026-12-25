@@ -225,7 +225,7 @@ export function FaultLineApp() {
     <div className="min-h-screen pb-14">
       {/* 顶部科研工作台导航栏 */}
       <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#090d16]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6 xl:flex-nowrap">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/40 bg-gradient-to-br from-sky-500/25 to-amber-500/20 shadow-inner">
               <Activity className="h-5 w-5 text-sky-300" />
@@ -275,7 +275,7 @@ export function FaultLineApp() {
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-700/90 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-400/60"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-700/90 bg-[#111827] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-sky-400/60"
           >
             <KeyRound className="h-3.5 w-3.5 text-sky-400" />
             <span>
@@ -316,7 +316,7 @@ export function FaultLineApp() {
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                       )}
                     </div>
-                    <p className="mt-2 line-clamp-1 text-xs font-semibold text-slate-100">
+                    <p className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-slate-100">
                       {item.title}
                     </p>
                     <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-400">
@@ -441,7 +441,7 @@ export function FaultLineApp() {
                                 ) : (
                                   <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                                 )}
-                                <span className="truncate">{s.label}</span>
+                                <span className="leading-snug">{s.label}</span>
                               </div>
                             ))}
                           </div>

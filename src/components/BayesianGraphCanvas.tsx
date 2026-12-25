@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   Controls,
@@ -8,6 +8,8 @@ import {
   MarkerType,
   Position,
   ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
   type Edge,
   type Node,
   type NodeProps,
@@ -63,7 +65,7 @@ function CognitiveNodeCard({ data }: NodeProps<Node<CustomNodeData>>) {
 
   return (
     <div
-      className={`w-56 rounded-xl border px-3 py-2.5 shadow-lg backdrop-blur-sm transition-all ${style.border} ${style.bg} ${
+      className={`w-48 rounded-xl border px-3 py-2.5 shadow-lg backdrop-blur-sm transition-all ${style.border} ${style.bg} ${
         isSelected ? "ring-2 ring-sky-400/80" : ""
       }`}
     >
@@ -150,9 +152,44 @@ interface Props {
   graph: BayesianGraphState;
 }
 
+function AutoFitController({
+  graphKey,
+  containerRef,
+}: {
+  graphKey: string;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const { fitView } = useReactFlow();
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      void fitView({ padding: 0.16, duration: 200 });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [graphKey, fitView]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      void fitView({ padding: 0.16, duration: 150 });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [containerRef, fitView]);
+
+  return null;
+}
+
 export function BayesianGraphCanvas({ graph }: Props) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(
     graph.topMisconceptionId ?? graph.nodes[0]?.id ?? null
+  );
+
+  const graphKey = useMemo(
+    () => graph.nodes.map((n) => n.id).join("|"),
+    [graph.nodes]
   );
 
   const selectedNode = useMemo(() => {
@@ -219,20 +256,26 @@ export function BayesianGraphCanvas({ graph }: Props) {
         </span>
       </div>
 
-      <div className="h-[340px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#0a0f1c]">
-        <ReactFlow
-          nodes={rfNodes}
-          edges={rfEdges}
-          nodeTypes={nodeTypes}
-          fitView
-          fitViewOptions={{ padding: 0.22 }}
-          minZoom={0.55}
-          maxZoom={1.35}
-          onNodeClick={(_, node) => setSelectedId(node.id)}
-        >
-          <Background color="#1e293b" gap={20} size={1} />
-          <Controls showInteractive={false} />
-        </ReactFlow>
+      <div
+        ref={containerRef}
+        className="h-[340px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#0a0f1c]"
+      >
+        <ReactFlowProvider>
+          <ReactFlow
+            nodes={rfNodes}
+            edges={rfEdges}
+            nodeTypes={nodeTypes}
+            fitView
+            fitViewOptions={{ padding: 0.16 }}
+            minZoom={0.45}
+            maxZoom={1.35}
+            onNodeClick={(_, node) => setSelectedId(node.id)}
+          >
+            <Background color="#1e293b" gap={20} size={1} />
+            <Controls showInteractive={false} />
+            <AutoFitController graphKey={graphKey} containerRef={containerRef} />
+          </ReactFlow>
+        </ReactFlowProvider>
       </div>
 
       {selectedNode && (

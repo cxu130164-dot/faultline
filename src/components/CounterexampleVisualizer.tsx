@@ -25,7 +25,7 @@ export function CounterexampleVisualizer({
         <p className="mt-1.5 text-xs leading-relaxed text-emerald-100/80">
           Your solution survived every adversarial boundary case in the deterministic sandbox.
           In FaultLine, passing tests earns <strong>Fragile Mastery</strong> — complete{" "}
-          <strong>Stage 3 (Teach-Back)</strong> on the left to prove durable transfer and unlock{" "}
+          <strong>Stage 3 (Teach-Back)</strong> in the workspace to prove durable transfer and unlock{" "}
           <strong>Verified Mastery</strong>.
         </p>
       </div>
