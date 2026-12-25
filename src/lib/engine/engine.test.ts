@@ -301,7 +301,12 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
     expect(res1.socraticMessage.toLowerCase()).toContain("right-answer illusion");
     expect(res1.socraticMessage).not.toContain("Math.abs(total - budget)");
 
-    // 连续多轮追问 "why?" 时应自动推进提示深度而不是重复完全相同文本
+    // 连续多轮追问 "why?" 时应自动推进提示深度，既不复读顶部主提示也不重复上一轮回复
+    const initialDiag = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+    });
     const whyTurn0 = await runDiagnosticPipeline({
       scenarioId: "float-equality",
       code: scenario.codePresets![0].code,
@@ -323,6 +328,7 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
       studentFollowUp: "Still why?",
       followUpTurnIndex: 2,
     });
+    expect(whyTurn0.socraticMessage).not.toBe(initialDiag.socraticMessage);
     expect(whyTurn0.socraticMessage).not.toBe(whyTurn1.socraticMessage);
     expect(whyTurn1.socraticMessage).not.toBe(whyTurn2.socraticMessage);
 
@@ -360,6 +366,19 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
     expect(url).toBe(
       "https://faultline.example/?scenario=closure-loop-capture&preset=closure-var-item-bug"
     );
+  });
+
+  it("rejects malformed probe JSON in Custom Code Lab instead of reporting false zero-divergence", async () => {
+    const res = await runCustomDiagnostic({
+      title: "Malformed Probe Test",
+      functionName: "doubleVal",
+      studentCode: "function doubleVal(x) { return x * 2; }",
+      referenceCode: "function doubleVal(x) { return x * 2; }",
+      candidateInputsJson: "[[1], [2",
+    });
+    expect(res.parseOk).toBe(false);
+    expect(res.parseError).toContain("Invalid JSON");
+    expect(res.testedCount).toBe(0);
   });
 });
 

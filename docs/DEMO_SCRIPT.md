@@ -47,6 +47,6 @@ Recommended capture settings: **1440x900** (or 1920x1080 at 125% browser zoom), 
 
 ## Segment 6 (2:20 – 2:40) — Reproducible 48-Sample Evaluation & Closing
 
-- **On Screen**: Click the **Evaluation (48 Samples)** tab showing `0%` Answer Leakage vs `81.3%` Single-LLM Baseline, `100%` Precision@1, `100%` Sandbox-Verified Counterexample Validity, and `17/17` blocked spoilers. Show the GitHub repo URL and live Vercel link.
+- **On Screen**: Click the **Evaluation (48 Samples)** tab showing `0%` Answer Leakage vs `81.3%` Single-LLM Baseline, `100%` Precision@1, `100%` Sandbox-Verified Counterexample Validity, and `17/17` blocked spoilers. Show the GitHub repo URL and live Netlify link (`https://faultline-f9pt.netlify.app/`).
 - **Voiceover**:
   > "Finally, everything is empirically measurable. Across our reproducible 48-sample evaluation harness, FaultLine cuts answer leakage from 81.3% down to 0%, achieves 100% sandbox-verified counterexample validity, and runs in roughly 5 milliseconds locally with zero API keys required. FaultLine — built beyond the right answer."

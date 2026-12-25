@@ -32,6 +32,7 @@ interface Props {
   totalDurationMs: number;
   dialogueTurns: SocraticDialogueTurn[];
   askingFollowUp: boolean;
+  followUpError?: string | null;
   onAskFollowUp: (question: string) => void;
 }
 
@@ -51,6 +52,7 @@ export function MultiAgentInspector({
   totalDurationMs,
   dialogueTurns,
   askingFollowUp,
+  followUpError,
   onAskFollowUp,
 }: Props) {
   const [traceExpanded, setTraceExpanded] = useState(true);
@@ -212,6 +214,12 @@ export function MultiAgentInspector({
               {askingFollowUp ? "..." : "Ask"}
             </button>
           </form>
+          {followUpError && (
+            <div className="mt-2 rounded-lg border border-rose-500/40 bg-rose-950/35 px-2.5 py-1.5 text-[11px] text-rose-200">
+              <span className="font-semibold">Follow-up failed: </span>
+              {followUpError}
+            </div>
+          )}
         </div>
       </div>
 

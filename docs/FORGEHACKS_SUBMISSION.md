@@ -1,9 +1,10 @@
 # ForgeHacks December 2026 — Devpost Submission Copy
 
 - **Track**: `AI + Education`
-- **Eligible Additional Prizes**: Overall Prizes, `The Vixentio Prize` (Multi-Agent Orchestration)
-- **Live Demo**: `<ADD_YOUR_VERCEL_URL_HERE>`
+- **Eligible Additional Prizes**: Overall Prizes, `The Vixentio Prize` (Multi-Agent Orchestration), `Best Prelint Catch`
+- **Live Demo**: https://faultline-f9pt.netlify.app/
 - **Public Repository**: https://github.com/cxu130164-dot/faultline
+- **Best Prelint Catch Proof**: PR #2 (https://github.com/cxu130164-dot/faultline/pull/2) · Public X Post (https://x.com/ziyoukl0g/status/2136423305846681870)
 - **Demo Video (<= 3 min)**: `<ADD_YOUR_YOUTUBE_URL_HERE>`
 
 ---
@@ -36,7 +37,7 @@ FaultLine coordinates four distinct agents with closed-loop verification handoff
 
 ## 4. What Was Built During the Hackathon
 
-100% of FaultLine — including the `acorn` AST analyzer, isolated `node:vm` differential sandbox, Bayesian Misconception Graph engine, Anti-Leakage Guardrail, 4-agent orchestrator, 6 cross-disciplinary scenarios, Custom Code Lab, interactive React Flow UI, Vitest test suite, and 36-sample benchmark harness — was created from scratch during the ForgeHacks December 2026 window (December 25–27, 2026).
+100% of FaultLine — including the `acorn` AST analyzer, isolated `node:vm` differential sandbox, Bayesian Misconception Graph engine, Anti-Leakage Guardrail, 4-agent orchestrator, multi-turn Socratic follow-up dialogue, allowlisted classroom share links, step-by-step counterexample trace stepper, Markdown/JSON report export, 8 cross-disciplinary scenarios, Custom Code Lab, interactive React Flow UI, 21-test Vitest suite, and 48-sample benchmark harness — was created from scratch during the ForgeHacks December 2026 window (December 25–27, 2026).
 
 ---
 

@@ -7,13 +7,28 @@ import type { BenchmarkSummary } from "@/lib/engine/types";
 export function BenchmarkView() {
   const [data, setData] = useState<BenchmarkSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   async function loadBenchmark(refresh = false) {
     setLoading(true);
+    setError(null);
     try {
       const resp = await fetch(`/api/benchmark${refresh ? "?refresh=1" : ""}`);
-      const json = (await resp.json()) as BenchmarkSummary;
+      const json = (await resp.json().catch(() => null)) as
+        | (BenchmarkSummary & { error?: string })
+        | null;
+      if (!resp.ok || !json || !json.faultline) {
+        throw new Error(
+          json?.error ?? `Benchmark request failed (HTTP ${resp.status}).`
+        );
+      }
       setData(json);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Network timeout while running 48-sample evaluation suite."
+      );
     } finally {
       setLoading(false);
     }
@@ -31,7 +46,26 @@ export function BenchmarkView() {
     );
   }
 
-  if (!data) return null;
+  if (!data) {
+    return (
+      <div className="rounded-2xl border border-rose-500/40 bg-rose-950/20 p-8 text-center">
+        <p className="text-sm font-semibold text-rose-200">
+          Could not load 48-sample evaluation suite
+        </p>
+        <p className="mt-1 text-xs text-rose-200/80">
+          {error ?? "Unexpected network interruption."}
+        </p>
+        <button
+          type="button"
+          onClick={() => void loadBenchmark(false)}
+          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry Evaluation
+        </button>
+      </div>
+    );
+  }
 
   const metricRows = [
     {
@@ -84,6 +118,13 @@ export function BenchmarkView() {
           Re-Run Live Suite
         </button>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-2.5 text-xs text-rose-200">
+          <span className="font-semibold">Refresh failed: </span>
+          {error} (Showing previous verified snapshot below.)
+        </div>
+      )}
 
       {/* 顶部核心 KPI 卡片 */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -38,6 +38,7 @@ export function TeachBackPanel({
   );
   const [explanation, setExplanation] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TeachBackResponse | null>(null);
 
   // 切换误区时重置表单
@@ -45,12 +46,14 @@ export function TeachBackPanel({
     setSelectedOption("");
     setCounterexampleInput(tb.sampleCounterexampleInput);
     setExplanation("");
+    setError(null);
     setResult(null);
   }, [misconception.id, tb.sampleCounterexampleInput]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
+    setError(null);
     try {
       const resp = await fetch("/api/teach-back", {
         method: "POST",
@@ -64,11 +67,24 @@ export function TeachBackPanel({
           llmConfig,
         }),
       });
-      const data = (await resp.json()) as TeachBackResponse;
-      setResult(data);
-      if (data.passed) {
+      const payload = (await resp.json().catch(() => null)) as
+        | (TeachBackResponse & { error?: string })
+        | null;
+      if (!resp.ok || !payload || typeof payload.passed !== "boolean") {
+        throw new Error(
+          payload?.error ?? `Verification request failed (HTTP ${resp.status}). Please retry.`
+        );
+      }
+      setResult(payload);
+      if (payload.passed) {
         onVerified(misconception.id);
       }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Network timeout while contacting apprentice sandbox. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -216,6 +232,13 @@ export function TeachBackPanel({
             : "Verify Counterexample & Upgrade Mastery"}
         </button>
       </form>
+
+      {error && (
+        <div className="mt-3 rounded-xl border border-rose-500/45 bg-rose-950/35 px-3 py-2 text-xs text-rose-200">
+          <span className="font-semibold">Verification Error: </span>
+          {error}
+        </div>
+      )}
 
       {result && (
         <div

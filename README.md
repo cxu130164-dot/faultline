@@ -4,6 +4,7 @@
 
 > **Misconception-Driven Interactive Debugger & Multi-Agent Socratic Sandbox**  
 > Built for **ConstructEd 2026** and **ForgeHacks December 2026 (`AI + Education` & Vixentio Multi-Agent Track)**.  
+> **Live Demo**: https://faultline-f9pt.netlify.app/  
 > **Repository**: https://github.com/cxu130164-dot/faultline
 
 ![FaultLine Diagnostic Sandbox Hero View](./docs/screenshots/hero-sandbox.png)
@@ -86,7 +87,7 @@ FaultLine runs **100% out-of-the-box with zero API keys required** (Instant Dete
 # 1. Install dependencies
 npm install
 
-# 2. Run unit & integration test suite (20 Vitest tests)
+# 2. Run unit & integration test suite (21 Vitest tests)
 npm test
 
 # 3. Reproduce the 48-sample benchmark (writes eval-report.json)
@@ -118,8 +119,8 @@ Every LLM response still passes through the deterministic **Anti-Leakage Socrati
 ## Verification & Testing
 
 - `npm run typecheck` — Strict TypeScript verification (`tsc --noEmit`)
-- `npm test` — Full 20-test Vitest suite covering Acorn AST analysis (greedy, binary search, heap aliasing, recursion, IEEE-754 floats, hoisted `var` closures), VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, multi-turn Socratic follow-up, allowlist shareable links, 4-agent orchestration, Teach-Back verification, report export, Custom Code Lab, and the 48-sample benchmark
-- `npm run build` — Verified Next.js production build (ready for one-click Vercel deployment)
+- `npm test` — Full 21-test Vitest suite covering Acorn AST analysis (greedy, binary search, heap aliasing, recursion, IEEE-754 floats, hoisted `var` closures), VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, multi-turn Socratic follow-up, allowlist shareable links, 4-agent orchestration, Teach-Back verification, report export, Custom Code Lab input validation, and the 48-sample benchmark
+- `npm run build` — Verified Next.js production build (deployed live on Netlify at https://faultline-f9pt.netlify.app/)
 
 ## License
 

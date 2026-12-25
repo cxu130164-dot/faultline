@@ -76,12 +76,19 @@ function buildDeterministicFollowUpReply(
     return `You're zeroing in on the right concept (${matchedKeywords.slice(0, 2).join(", ")})! Apply that insight to your model, re-run the sandbox to confirm zero counterexamples, and then complete Stage 3 (Teach-Back) to verify transfer.`;
   }
 
-  // 4. 一般追问：按追问轮次逐级推进，防止重复输出完全相同的文本
-  const effectiveLevel = Math.min(3, Math.max(scaffoldLevel, 1) + turnIndex) as 1 | 2 | 3;
-  if (turnIndex >= 2) {
-    return `Next concrete step (L3 focus): ${misconception.socraticLadder.level3Scaffold} Compare your model's state at the marked Divergence step in the trace panel, edit one assumption, and re-run Diagnose.`;
+  // 4. 一般追问：始终推进到比当前主提示更深一层或具体追踪步，绝不复读顶部主提示
+  const baseLevel = Math.max(scaffoldLevel, 1);
+  const effectiveLevel = Math.min(3, baseLevel + 1 + turnIndex) as 1 | 2 | 3;
+  if (turnIndex === 0 && baseLevel < 3) {
+    return `${pickScaffoldText(misconception, effectiveLevel)} (Check the marked Divergence step in the counterexample trace above.)`;
   }
-  return `${pickScaffoldText(misconception, effectiveLevel)} (Check the marked Divergence step in the counterexample trace above.)`;
+  if (turnIndex === 1 && baseLevel === 1) {
+    return `${pickScaffoldText(misconception, 3)} (Compare your model state against Deterministic Reality at the Divergence frame.)`;
+  }
+  if (turnIndex % 2 === 0) {
+    return `Next concrete step (L3 focus): ${misconception.socraticLadder.level3Scaffold} Inspect the Divergence step above, revise one assumption, and re-run Diagnose.`;
+  }
+  return `Trace check (L3 focus): Walk through the failing case (${conflictPrompt ?? misconception.shortLabel}) one operation at a time and pinpoint the first variable that diverges from your expectation.`;
 }
 
 /**
@@ -628,13 +635,49 @@ export async function runCustomDiagnostic(
   }
 
   let candidateList: unknown[][] = [];
+  let inputParseError: string | undefined;
   try {
     const parsed = JSON.parse(req.candidateInputsJson);
-    if (Array.isArray(parsed)) {
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      inputParseError =
+        "Probe Input Matrix must be a non-empty JSON array of argument arrays (e.g. [[[-5]], [[-3, -2]]]).";
+    } else {
       candidateList = parsed.map((item) => (Array.isArray(item) ? item : [item]));
     }
-  } catch {
-    candidateList = [];
+  } catch (err) {
+    inputParseError = `Invalid JSON in Probe Input Matrix: ${err instanceof Error ? err.message : "Syntax error"}`;
+  }
+
+  if (inputParseError) {
+    const emptyScenario = getScenarioById("coin-change-greedy")!;
+    trace.push({
+      stepIndex: 2,
+      agentId: "counterexample",
+      agentName: "Adversarial Counterexample Agent",
+      role: "Differential Custom Sandbox Probe",
+      status: "intercepted",
+      engineMode: "deterministic",
+      durationMs: 0.2,
+      inputSummary: "Validating custom probe input JSON array.",
+      outputSummary: inputParseError,
+      toolsUsed: ["input_matrix_validator"],
+    });
+    return {
+      parseOk: false,
+      parseError: inputParseError,
+      astReport,
+      testedCount: 0,
+      failingCount: 0,
+      minimalCounterexample: null,
+      guardrail: enforceAntiLeakageGuardrail({
+        draftText: inputParseError,
+        safeFallbackText: inputParseError,
+        scaffoldLevel: 1,
+        scenario: emptyScenario,
+      }),
+      socraticPrompt: inputParseError,
+      agentTrace: trace,
+    };
   }
 
   const failing: {

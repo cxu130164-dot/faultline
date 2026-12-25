@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -81,15 +81,20 @@ export function FaultLineApp() {
     model: "gpt-4o-mini",
   });
 
-  // 诊断结果、多轮追问对话与已通过 Teach-Back 验证的误区集合
+  // 诊断结果、多轮追问对话、错误提示与已通过 Teach-Back 验证的误区集合
   const [loading, setLoading] = useState(false);
   const [askingFollowUp, setAskingFollowUp] = useState(false);
+  const [diagnosisError, setDiagnosisError] = useState<string | null>(null);
+  const [followUpError, setFollowUpError] = useState<string | null>(null);
   const [diagnosis, setDiagnosis] = useState<DiagnoseResponse | null>(null);
   const [dialogueTurns, setDialogueTurns] = useState<SocraticDialogueTurn[]>([]);
   const [verifiedMisconceptions, setVerifiedMisconceptions] = useState<
     Record<string, string[]>
   >({});
   const [shareNotice, setShareNotice] = useState<string | null>(null);
+  // 请求序号与会话版本号：防止快速切换场景/预设时旧异步响应覆写新界面
+  const mainRequestSeqRef = useRef(0);
+  const sessionVersionRef = useRef(0);
 
   const runDiagnosis = useCallback(
     async (overrides?: {
@@ -104,8 +109,18 @@ export function FaultLineApp() {
     }) => {
       const targetScenario = overrides?.scenarioObj ?? scenario;
       const isFollowUp = Boolean(overrides?.followUpOverride?.trim());
-      if (isFollowUp) setAskingFollowUp(true);
-      else setLoading(true);
+      const reqSessionVersion = sessionVersionRef.current;
+      const reqSeq = isFollowUp ? mainRequestSeqRef.current : ++mainRequestSeqRef.current;
+      const turnIndexAtSend = dialogueTurns.length;
+      const activeScaffold = overrides?.scaffoldOverride ?? scaffoldLevel;
+
+      if (isFollowUp) {
+        setAskingFollowUp(true);
+        setFollowUpError(null);
+      } else {
+        setLoading(true);
+        setDiagnosisError(null);
+      }
       try {
         const cleanLlm = llmConfig.apiKey?.trim() ? llmConfig : undefined;
         const resp = await fetch("/api/diagnose", {
@@ -126,14 +141,29 @@ export function FaultLineApp() {
                 ? (overrides?.hypothesisOverride ?? hypothesisId)
                 : undefined,
             studentAssumption: overrides?.assumptionOverride ?? studentAssumption,
-            scaffoldLevel: overrides?.scaffoldOverride ?? scaffoldLevel,
+            scaffoldLevel: activeScaffold,
             studentFollowUp: overrides?.followUpOverride,
-            followUpTurnIndex: isFollowUp ? dialogueTurns.length : undefined,
+            followUpTurnIndex: isFollowUp ? turnIndexAtSend : undefined,
             simulateDraftLeakage: overrides?.simulateLeakOverride ?? simulateLeak,
             llmConfig: cleanLlm,
           }),
         });
-        const data = (await resp.json()) as DiagnoseResponse;
+        const data = (await resp.json().catch(() => null)) as
+          | (DiagnoseResponse & { error?: string })
+          | null;
+        if (!resp.ok || !data || !data.bayesianGraph) {
+          throw new Error(
+            data?.error ?? `Diagnostic request failed (HTTP ${resp.status}). Please retry.`
+          );
+        }
+
+        // 若响应到达前已切换场景或发起更新请求，则安全丢弃陈旧响应
+        if (isFollowUp) {
+          if (reqSessionVersion !== sessionVersionRef.current) return;
+        } else if (reqSeq !== mainRequestSeqRef.current) {
+          return;
+        }
+
         if (isFollowUp && overrides?.followUpOverride) {
           // 保留顶部原始主诊断与 Socratic 提示不被覆盖，仅更新追踪记录与多轮对话气泡
           setDiagnosis((prev) =>
@@ -145,7 +175,15 @@ export function FaultLineApp() {
                 }
               : data
           );
-          const nextScaffold = Math.min(3, scaffoldLevel + 1) as 1 | 2 | 3;
+          const isRefusal = /won't hand over|spoiler locked/i.test(
+            data.socraticMessage
+          );
+          const displayedScaffold = isRefusal
+            ? ((turnIndexAtSend === 0 ? 2 : 3) as 1 | 2 | 3)
+            : (Math.min(3, Math.max(activeScaffold, 1) + 1 + turnIndexAtSend) as
+                | 1
+                | 2
+                | 3);
           setDialogueTurns((prev) => [
             ...prev,
             {
@@ -153,18 +191,33 @@ export function FaultLineApp() {
               learnerQuestion: overrides.followUpOverride!,
               coachReply: data.socraticMessage,
               guardrailIntercepted: data.guardrail.leakageDetected,
-              refusalPolicyApplied: /won't hand over|spoiler locked/i.test(
-                data.socraticMessage
-              ),
-              scaffoldLevel: nextScaffold,
+              refusalPolicyApplied: isRefusal,
+              scaffoldLevel: displayedScaffold,
             },
           ]);
         } else {
           setDiagnosis(data);
         }
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Network timeout while contacting diagnostic sandbox. Please try again.";
+        if (isFollowUp) {
+          if (reqSessionVersion === sessionVersionRef.current) {
+            setFollowUpError(message);
+          }
+        } else if (reqSeq === mainRequestSeqRef.current) {
+          setDiagnosisError(message);
+        }
       } finally {
-        if (isFollowUp) setAskingFollowUp(false);
-        else setLoading(false);
+        if (isFollowUp) {
+          if (reqSessionVersion === sessionVersionRef.current) {
+            setAskingFollowUp(false);
+          }
+        } else if (reqSeq === mainRequestSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [
@@ -180,13 +233,25 @@ export function FaultLineApp() {
     ]
   );
 
-  // 切换场景时严格重置输入、脚手架层级、剧透测试开关与追问对话，并同步清理地址栏陈旧参数
-  function handleSelectScenario(next: ScenarioSpec, presetId?: string) {
+  // 切换场景时严格重置输入、脚手架层级、剧透测试开关与追问对话，按需同步地址栏参数
+  function handleSelectScenario(
+    next: ScenarioSpec,
+    presetId?: string,
+    options?: { syncUrl?: boolean }
+  ) {
+    sessionVersionRef.current += 1;
     setScenarioId(next.id);
     setScaffoldLevel(1);
     setSimulateLeak(false);
     setDialogueTurns([]);
-    if (typeof window !== "undefined" && window.location.search) {
+    setDiagnosisError(null);
+    setFollowUpError(null);
+    setAskingFollowUp(false);
+    if (
+      options?.syncUrl !== false &&
+      typeof window !== "undefined" &&
+      window.location.search
+    ) {
       const synced = buildShareUrl(window.location.origin, window.location.pathname, {
         tab: "sandbox",
         scenarioId: next.id,
@@ -240,7 +305,7 @@ export function FaultLineApp() {
       (parsed.scenarioId
         ? SCENARIO_CATALOG.find((s) => s.id === parsed.scenarioId)
         : undefined) ?? SCENARIO_CATALOG[0];
-    handleSelectScenario(initialScenario, parsed.presetId);
+    handleSelectScenario(initialScenario, parsed.presetId, { syncUrl: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -381,7 +446,17 @@ export function FaultLineApp() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    if (typeof window !== "undefined" && window.location.search) {
+                      const synced = buildShareUrl(
+                        window.location.origin,
+                        window.location.pathname,
+                        { tab: item.id, scenarioId: scenario.id }
+                      );
+                      window.history.replaceState(null, "", synced);
+                    }
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                     activeTab === item.id
                       ? "bg-sky-500/20 text-sky-200 shadow-sm"
@@ -506,6 +581,10 @@ export function FaultLineApp() {
                             key={preset.id}
                             type="button"
                             onClick={() => {
+                              sessionVersionRef.current += 1;
+                              setDialogueTurns([]);
+                              setFollowUpError(null);
+                              setAskingFollowUp(false);
                               setCode(preset.code);
                               setStudentAssumption(preset.studentAssumption);
                               void runDiagnosis({
@@ -602,6 +681,10 @@ export function FaultLineApp() {
                             key={p.id}
                             type="button"
                             onClick={() => {
+                              sessionVersionRef.current += 1;
+                              setDialogueTurns([]);
+                              setFollowUpError(null);
+                              setAskingFollowUp(false);
                               setReasoningValue(p.value);
                               setHypothesisId(p.hypothesisId);
                               setStudentAssumption(p.explanation);
@@ -714,6 +797,21 @@ export function FaultLineApp() {
                       </button>
                     </div>
                   </div>
+                  {diagnosisError && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/45 bg-rose-950/35 px-3 py-2 text-xs text-rose-200">
+                      <span>
+                        <strong className="text-rose-300">Diagnostic Error: </strong>
+                        {diagnosisError}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void runDiagnosis()}
+                        className="rounded-lg border border-rose-400/50 bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-100 hover:bg-rose-500/30"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
                   {exportNotice && (
                     <div className="mt-2 rounded-lg border border-emerald-500/35 bg-emerald-950/30 px-3 py-1.5 text-[11px] text-emerald-200">
                       {exportNotice}
@@ -779,6 +877,7 @@ export function FaultLineApp() {
                       totalDurationMs={diagnosis.totalDurationMs}
                       dialogueTurns={dialogueTurns}
                       askingFollowUp={askingFollowUp}
+                      followUpError={followUpError}
                       onAskFollowUp={(q) => {
                         void runDiagnosis({ followUpOverride: q });
                       }}
@@ -788,6 +887,20 @@ export function FaultLineApp() {
                       }}
                     />
                   </>
+                ) : diagnosisError ? (
+                  <div className="rounded-2xl border border-rose-500/40 bg-rose-950/20 p-8 text-center">
+                    <p className="text-sm font-semibold text-rose-200">
+                      Unable to complete initial diagnosis
+                    </p>
+                    <p className="mt-1 text-xs text-rose-200/80">{diagnosisError}</p>
+                    <button
+                      type="button"
+                      onClick={() => void runDiagnosis()}
+                      className="mt-4 rounded-xl bg-sky-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                    >
+                      Retry Diagnosis
+                    </button>
+                  </div>
                 ) : (
                   <div className="rounded-2xl border border-slate-800 bg-[#111827]/90 p-10 text-center text-sm text-slate-400">
                     Initializing deterministic sandbox and multi-agent cognitive pipeline...
