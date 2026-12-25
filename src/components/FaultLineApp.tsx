@@ -89,7 +89,7 @@ export function FaultLineApp() {
   const [verifiedMisconceptions, setVerifiedMisconceptions] = useState<
     Record<string, string[]>
   >({});
-  const [shareCopied, setShareCopied] = useState(false);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
 
   const runDiagnosis = useCallback(
     async (overrides?: {
@@ -128,13 +128,24 @@ export function FaultLineApp() {
             studentAssumption: overrides?.assumptionOverride ?? studentAssumption,
             scaffoldLevel: overrides?.scaffoldOverride ?? scaffoldLevel,
             studentFollowUp: overrides?.followUpOverride,
+            followUpTurnIndex: isFollowUp ? dialogueTurns.length : undefined,
             simulateDraftLeakage: overrides?.simulateLeakOverride ?? simulateLeak,
             llmConfig: cleanLlm,
           }),
         });
         const data = (await resp.json()) as DiagnoseResponse;
-        setDiagnosis(data);
         if (isFollowUp && overrides?.followUpOverride) {
+          // 保留顶部原始主诊断与 Socratic 提示不被覆盖，仅更新追踪记录与多轮对话气泡
+          setDiagnosis((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  agentTrace: data.agentTrace,
+                  totalDurationMs: data.totalDurationMs,
+                }
+              : data
+          );
+          const nextScaffold = Math.min(3, scaffoldLevel + 1) as 1 | 2 | 3;
           setDialogueTurns((prev) => [
             ...prev,
             {
@@ -142,9 +153,14 @@ export function FaultLineApp() {
               learnerQuestion: overrides.followUpOverride!,
               coachReply: data.socraticMessage,
               guardrailIntercepted: data.guardrail.leakageDetected,
-              scaffoldLevel: data.guardrail.scaffoldLevel,
+              refusalPolicyApplied: /won't hand over|spoiler locked/i.test(
+                data.socraticMessage
+              ),
+              scaffoldLevel: nextScaffold,
             },
           ]);
+        } else {
+          setDiagnosis(data);
         }
       } finally {
         if (isFollowUp) setAskingFollowUp(false);
@@ -160,15 +176,24 @@ export function FaultLineApp() {
       scaffoldLevel,
       simulateLeak,
       llmConfig,
+      dialogueTurns.length,
     ]
   );
 
-  // 切换场景时严格重置输入、脚手架层级、剧透测试开关与追问对话（遵守跨场景状态隔离）
+  // 切换场景时严格重置输入、脚手架层级、剧透测试开关与追问对话，并同步清理地址栏陈旧参数
   function handleSelectScenario(next: ScenarioSpec, presetId?: string) {
     setScenarioId(next.id);
     setScaffoldLevel(1);
     setSimulateLeak(false);
     setDialogueTurns([]);
+    if (typeof window !== "undefined" && window.location.search) {
+      const synced = buildShareUrl(window.location.origin, window.location.pathname, {
+        tab: "sandbox",
+        scenarioId: next.id,
+        presetId,
+      });
+      window.history.replaceState(null, "", synced);
+    }
     if (next.mode === "code") {
       const preset =
         (presetId ? next.codePresets?.find((p) => p.id === presetId) : undefined) ??
@@ -310,8 +335,14 @@ export function FaultLineApp() {
     );
     void navigator.clipboard?.writeText(shareUrl).catch(() => {});
     window.history.replaceState(null, "", shareUrl);
-    setShareCopied(true);
-    window.setTimeout(() => setShareCopied(false), 2400);
+    const notice =
+      activeTab === "custom"
+        ? "Copied Custom Code Lab link (raw custom code is intentionally excluded)"
+        : activeTab === "sandbox" && !activePresetId
+          ? "Copied scenario link (custom code edits are not embedded for safety)"
+          : "Classroom share link copied";
+    setShareNotice(notice);
+    window.setTimeout(() => setShareNotice(null), 2800);
   }
 
   return (
@@ -373,7 +404,7 @@ export function FaultLineApp() {
               title="Copy shareable scenario link for classroom use"
             >
               <Link2 className="h-3.5 w-3.5 text-amber-300" />
-              <span>{shareCopied ? "Link Copied" : "Share"}</span>
+              <span>{shareNotice ? "Copied" : "Share"}</span>
             </button>
             <button
               type="button"
@@ -392,6 +423,11 @@ export function FaultLineApp() {
       </header>
 
       <main className="mx-auto max-w-[1440px] px-4 pt-5 sm:px-6">
+        {shareNotice && (
+          <div className="mb-3 rounded-xl border border-amber-500/35 bg-amber-950/30 px-3.5 py-2 text-xs text-amber-200">
+            {shareNotice}
+          </div>
+        )}
         {activeTab === "sandbox" && (
           <div className="space-y-5">
             {/* 8 大跨学科场景选择条（4x2 网格） */}

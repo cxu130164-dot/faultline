@@ -290,6 +290,7 @@ export interface DiagnoseRequest {
   studentAssumption?: string;
   scaffoldLevel?: 1 | 2 | 3;
   studentFollowUp?: string;
+  followUpTurnIndex?: number;
   simulateDraftLeakage?: boolean;
   llmConfig?: LlmConfig;
 }

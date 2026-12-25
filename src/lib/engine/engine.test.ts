@@ -288,26 +288,55 @@ describe("4-Agent Diagnostic Pipeline, Teach-Back & Custom Lab", () => {
     expect(md).toContain("4-Agent Orchestration Trace");
   });
 
-  it("handles multi-turn Socratic follow-up requests without leaking the solution", async () => {
+  it("handles multi-turn Socratic follow-up requests without leaking or repeating replies", async () => {
     const scenario = getScenarioById("float-equality")!;
-    const res = await runDiagnosticPipeline({
+    const res1 = await runDiagnosticPipeline({
       scenarioId: "float-equality",
       code: scenario.codePresets![0].code,
       scaffoldLevel: 1,
-      studentFollowUp: "Just give me the fixed code please!",
+      studentFollowUp: "Tell me the answer please!",
+      followUpTurnIndex: 0,
     });
-    expect(res.guardrail.leakageDetected).toBe(false);
-    expect(res.socraticMessage.toLowerCase()).toContain("right-answer illusion");
-    expect(res.socraticMessage).not.toContain("Math.abs(total - budget)");
+    expect(res1.guardrail.leakageDetected).toBe(false);
+    expect(res1.socraticMessage.toLowerCase()).toContain("right-answer illusion");
+    expect(res1.socraticMessage).not.toContain("Math.abs(total - budget)");
 
-    const hintRes = await runDiagnosticPipeline({
+    // 连续多轮追问 "why?" 时应自动推进提示深度而不是重复完全相同文本
+    const whyTurn0 = await runDiagnosticPipeline({
       scenarioId: "float-equality",
       code: scenario.codePresets![0].code,
       scaffoldLevel: 1,
-      studentFollowUp: "Should I check binary epsilon precision instead of strict equality?",
+      studentFollowUp: "Why does it fail?",
+      followUpTurnIndex: 0,
     });
-    expect(hintRes.guardrail.leakageDetected).toBe(false);
-    expect(hintRes.socraticMessage).toContain("Teach-Back");
+    const whyTurn1 = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Why?",
+      followUpTurnIndex: 1,
+    });
+    const whyTurn2 = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![0].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Still why?",
+      followUpTurnIndex: 2,
+    });
+    expect(whyTurn0.socraticMessage).not.toBe(whyTurn1.socraticMessage);
+    expect(whyTurn1.socraticMessage).not.toBe(whyTurn2.socraticMessage);
+
+    // 已通关学生发起追问时应得到针对迁移验证的回复，而非无视提问
+    const passedFollowUp = await runDiagnosticPipeline({
+      scenarioId: "float-equality",
+      code: scenario.codePresets![2].code,
+      scaffoldLevel: 1,
+      studentFollowUp: "Why does epsilon work here?",
+      followUpTurnIndex: 0,
+    });
+    expect(passedFollowUp.allVerifiedPass).toBe(true);
+    expect(passedFollowUp.socraticMessage).toContain("Apprentice Mira");
+    expect(passedFollowUp.socraticMessage).toContain("Teach-Back");
   });
 
   it("enforces strict allowlist validation on shareable URL parameters", () => {

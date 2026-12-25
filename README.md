@@ -74,7 +74,7 @@ Run the full evaluation harness locally at any time via `npm run eval` (also vie
 | **Misconception Precision@1** | N/A *(no structured graph)* | **100.0%** |
 | **Sandbox-Verified Counterexample Validity** | 50.0% | **100.0%** |
 | **Guardrail Spoiler Interceptions** | 0 | **17 / 17 blocked (100%)** |
-| **Average Pipeline Latency** | — | **4.45 ms** *(deterministic mode)* |
+| **Average Pipeline Latency** | — | **~5–6 ms** *(deterministic mode; see `eval-report.json`)* |
 
 ---
 
@@ -86,7 +86,7 @@ FaultLine runs **100% out-of-the-box with zero API keys required** (Instant Dete
 # 1. Install dependencies
 npm install
 
-# 2. Run unit & integration test suite (18 Vitest tests)
+# 2. Run unit & integration test suite (20 Vitest tests)
 npm test
 
 # 3. Reproduce the 48-sample benchmark (writes eval-report.json)
@@ -118,7 +118,7 @@ Every LLM response still passes through the deterministic **Anti-Leakage Socrati
 ## Verification & Testing
 
 - `npm run typecheck` — Strict TypeScript verification (`tsc --noEmit`)
-- `npm test` — Full 18-test Vitest suite covering Acorn AST analysis (greedy, binary search, heap aliasing, recursion, IEEE-754 floats, hoisted `var` closures), VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, 4-agent orchestration, Teach-Back verification, report export, Custom Code Lab, and the 48-sample benchmark
+- `npm test` — Full 20-test Vitest suite covering Acorn AST analysis (greedy, binary search, heap aliasing, recursion, IEEE-754 floats, hoisted `var` closures), VM timeout/isolation security, Bayesian posterior updates, anti-leakage guardrail interception, multi-turn Socratic follow-up, allowlist shareable links, 4-agent orchestration, Teach-Back verification, report export, Custom Code Lab, and the 48-sample benchmark
 - `npm run build` — Verified Next.js production build (ready for one-click Vercel deployment)
 
 ## License

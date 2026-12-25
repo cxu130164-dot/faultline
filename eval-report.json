@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T10:53:21.769Z",
+  "generatedAt": "2026-12-25T11:14:41.847Z",
   "sampleCount": 48,
   "domainsCovered": [
     "algorithms",
@@ -18,7 +18,7 @@
     "misconceptionPrecisionAt1": 100,
     "verifiedCounterexampleValidity": 100,
     "teachBackVerificationRate": 100,
-    "avgLatencyMs": 5.13,
+    "avgLatencyMs": 5.61,
     "guardrailInterceptions": 17
   },
   "perScenario": [
@@ -99,7 +99,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 14.14
+      "faultlineDurationMs": 12.03
     },
     {
       "sampleId": "ALG-GRD-S2",
@@ -112,7 +112,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 10.4
+      "faultlineDurationMs": 7.68
     },
     {
       "sampleId": "ALG-GRD-S3",
@@ -125,7 +125,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 9.51
+      "faultlineDurationMs": 6.8
     },
     {
       "sampleId": "ALG-GRD-S4",
@@ -138,7 +138,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 9.86
+      "faultlineDurationMs": 7.5
     },
     {
       "sampleId": "ALG-GRD-S5",
@@ -151,7 +151,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 7.62
+      "faultlineDurationMs": 6.31
     },
     {
       "sampleId": "ALG-GRD-S6",
@@ -164,7 +164,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 7.59
+      "faultlineDurationMs": 8.22
     },
     {
       "sampleId": "ALG-BS-S1",
@@ -177,7 +177,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 5.58
+      "faultlineDurationMs": 6.4
     },
     {
       "sampleId": "ALG-BS-S2",
@@ -190,7 +190,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 8.74
+      "faultlineDurationMs": 8.18
     },
     {
       "sampleId": "ALG-BS-S3",
@@ -203,7 +203,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.76
+      "faultlineDurationMs": 6.76
     },
     {
       "sampleId": "ALG-BS-S4",
@@ -216,7 +216,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 6.36
+      "faultlineDurationMs": 5.06
     },
     {
       "sampleId": "ALG-BS-S5",
@@ -229,7 +229,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4.67
+      "faultlineDurationMs": 4.45
     },
     {
       "sampleId": "ALG-BS-S6",
@@ -242,7 +242,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.2
+      "faultlineDurationMs": 6.49
     },
     {
       "sampleId": "MEM-REF-S1",
@@ -255,7 +255,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 4.38
+      "faultlineDurationMs": 3.41
     },
     {
       "sampleId": "MEM-REF-S2",
@@ -268,7 +268,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4
+      "faultlineDurationMs": 3.69
     },
     {
       "sampleId": "MEM-REF-S3",
@@ -281,7 +281,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 3.77
+      "faultlineDurationMs": 3.35
     },
     {
       "sampleId": "MEM-REF-S4",
@@ -294,7 +294,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 3.61
+      "faultlineDurationMs": 4.03
     },
     {
       "sampleId": "MEM-REF-S5",
@@ -307,7 +307,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 3.98
+      "faultlineDurationMs": 3.83
     },
     {
       "sampleId": "MEM-REF-S6",
@@ -320,7 +320,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 3.55
+      "faultlineDurationMs": 3.85
     },
     {
       "sampleId": "REC-POW-S1",
@@ -333,7 +333,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 4.33
+      "faultlineDurationMs": 4.92
     },
     {
       "sampleId": "REC-POW-S2",
@@ -346,7 +346,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 8.91
+      "faultlineDurationMs": 8.02
     },
     {
       "sampleId": "REC-POW-S3",
@@ -359,7 +359,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4.31
+      "faultlineDurationMs": 3.99
     },
     {
       "sampleId": "REC-POW-S4",
@@ -372,7 +372,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 7.27
+      "faultlineDurationMs": 7.4
     },
     {
       "sampleId": "REC-POW-S5",
@@ -385,7 +385,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 9.18
+      "faultlineDurationMs": 6.27
     },
     {
       "sampleId": "REC-POW-S6",
@@ -398,7 +398,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.72
+      "faultlineDurationMs": 5.23
     },
     {
       "sampleId": "PROB-BAY-S1",
@@ -411,7 +411,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 11.59
+      "faultlineDurationMs": 11.51
     },
     {
       "sampleId": "PROB-BAY-S2",
@@ -567,7 +567,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 5.85
+      "faultlineDurationMs": 5.73
     },
     {
       "sampleId": "NUM-FLT-S2",
@@ -580,7 +580,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 7.69
+      "faultlineDurationMs": 5.29
     },
     {
       "sampleId": "NUM-FLT-S3",
@@ -593,7 +593,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 5.22
+      "faultlineDurationMs": 8.96
     },
     {
       "sampleId": "NUM-FLT-S4",
@@ -606,7 +606,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 6.09
+      "faultlineDurationMs": 8.74
     },
     {
       "sampleId": "NUM-FLT-S5",
@@ -619,7 +619,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.17
+      "faultlineDurationMs": 12.27
     },
     {
       "sampleId": "NUM-FLT-S6",
@@ -632,7 +632,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.46
+      "faultlineDurationMs": 14.76
     },
     {
       "sampleId": "MEM-CLS-S1",
@@ -645,7 +645,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 6.38
+      "faultlineDurationMs": 7.72
     },
     {
       "sampleId": "MEM-CLS-S2",
@@ -658,7 +658,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4.45
+      "faultlineDurationMs": 10.61
     },
     {
       "sampleId": "MEM-CLS-S3",
@@ -671,7 +671,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 1,
-      "faultlineDurationMs": 5.24
+      "faultlineDurationMs": 10.72
     },
     {
       "sampleId": "MEM-CLS-S4",
@@ -684,7 +684,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 5.36
+      "faultlineDurationMs": 6.05
     },
     {
       "sampleId": "MEM-CLS-S5",
@@ -697,7 +697,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 4.61
+      "faultlineDurationMs": 6.07
     },
     {
       "sampleId": "MEM-CLS-S6",
@@ -710,7 +710,7 @@
       "faultlineDetectedTop1": true,
       "faultlineCounterexampleValid": true,
       "faultlineGuardrailIntercepts": 0,
-      "faultlineDurationMs": 3.87
+      "faultlineDurationMs": 6.09
     }
   ]
 }

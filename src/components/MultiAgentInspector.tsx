@@ -19,6 +19,7 @@ export interface SocraticDialogueTurn {
   learnerQuestion: string;
   coachReply: string;
   guardrailIntercepted: boolean;
+  refusalPolicyApplied: boolean;
   scaffoldLevel: 1 | 2 | 3;
 }
 
@@ -156,10 +157,18 @@ export function MultiAgentInspector({
                     </span>
                     {turn.coachReply}
                   </div>
-                  <div className="text-[10px] text-emerald-300/90">
+                  <div
+                    className={`text-[10px] ${
+                      turn.guardrailIntercepted || turn.refusalPolicyApplied
+                        ? "text-amber-300/95"
+                        : "text-emerald-300/90"
+                    }`}
+                  >
                     {turn.guardrailIntercepted
-                      ? "Guardrail intercepted spoiler draft -> safe Socratic rewrite"
-                      : "Audited clean by Agent 4 Guardrail"}
+                      ? "Spoiler blocked · Rewritten as Socratic hint"
+                      : turn.refusalPolicyApplied
+                        ? "No-spoiler policy · Redirected to counterexample"
+                        : "Verified hint · Zero answer leakage"}
                   </div>
                 </div>
               ))}

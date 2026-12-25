@@ -30,7 +30,7 @@ FaultLine coordinates four distinct agents with closed-loop verification handoff
 
 ## 3. How the Solution Creates Real-World Impact
 
-- **Quantifiable Reliability (48-Sample Reproducible Benchmark, `npm run eval`)**: Across 48 cross-disciplinary student misconception samples spanning 8 STEM scenarios, FaultLine reduces answer leakage from **81.3% (single-LLM baseline) to 0.0%**, achieves **100% sandbox-verified counterexample validity** (vs 50% unverified baseline), blocks **17/17 injected spoiler drafts**, and reaches **100% Top-1 misconception localization** at **4.45 ms average local latency**.
+- **Quantifiable Reliability (48-Sample Reproducible Benchmark, `npm run eval`)**: Across 48 cross-disciplinary student misconception samples spanning 8 STEM scenarios, FaultLine reduces answer leakage from **81.3% (single-LLM baseline) to 0.0%**, achieves **100% sandbox-verified counterexample validity** (vs 50% unverified baseline), blocks **17/17 injected spoiler drafts**, and reaches **100% Top-1 misconception localization** at **~5–6 ms average local latency** (verified in `eval-report.json`).
 - **Interactive Step-by-Step Debugging & Educator Export**: Every minimal counterexample ships with an interactive **Step-by-Step Counterexample Trace** (play/step/jump-to-divergence) and one-click **Markdown & JSON Learning Diagnostic Report** export for classroom review.
 - **Zero-Barrier Classroom Adoption**: Runs immediately in the browser without requiring student API keys or account signup, includes a **Custom Code Lab** for instructors to drop in arbitrary JavaScript problems, and supports optional BYOK LLM enhancement (plus `npm run eval:live` comparative auditing).
 

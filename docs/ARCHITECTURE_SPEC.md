@@ -34,7 +34,7 @@ This specification defines the non-negotiable pedagogical, security, and enginee
 
 ### 2.3 Safe Shareable URL Parameters
 - Any URL query parameter supported by the client (such as `scenario`, `preset`, or `tab`) must be strictly validated against the curated allowlists in `SCENARIO_CATALOG` and known tab IDs.
-- Shareable links must **never** accept or execute raw arbitrary student code from URL query strings (to prevent reflected XSS or involuntary code execution on page load), and must never include API credentials.
+- Shareable links must **never** accept or execute raw arbitrary student code from URL query strings (to prevent reflected XSS or involuntary code execution on page load), and must never include API credentials. Custom Code Lab snippets are intentionally excluded from share links and clearly communicated to the user when copying.
 
 ---
 

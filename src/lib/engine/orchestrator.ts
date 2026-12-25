@@ -33,38 +33,55 @@ function pickScaffoldText(
 
 /**
  * 确定性多轮苏格拉底追问生成器：
- * 识别学生“直接求答案/代码”、追问原因或提出关键原理词三种意图，
- * 始终围绕沙箱实证反例做无泄题启发（随后仍须经过 Agent 4 防泄题护栏审计）。
+ * - 广覆盖识别直接求答案/要代码/要修复等常见表达并拒绝泄题
+ * - 依据 followUpTurnIndex 逐轮递进脚手架深度，避免连续追问重复同一回复
+ * - 同时支持已通关（allVerifiedPass）学生的原理解析与迁移追问
  */
 function buildDeterministicFollowUpReply(
   followUp: string,
   misconception: MisconceptionSpec,
   conflictPrompt: string | undefined,
-  scaffoldLevel: 1 | 2 | 3
+  scaffoldLevel: 1 | 2 | 3,
+  turnIndex = 0,
+  allVerifiedPass = false
 ): string {
   const trimmed = followUp.trim();
   const lower = trimmed.toLowerCase();
 
-  // 1. 识别“直接要代码/要答案”套话，温和拒绝并引回最小反例
+  // 1. 已通过所有反例验证的学习者追问：给出概念巩固与 Stage 3 Teach-Back 引导
+  if (allVerifiedPass) {
+    if (/why|how|pass|work|invariant|concept/i.test(lower)) {
+      return `Your current model avoids the "${misconception.name}" fault across every adversarial probe. To lock in durable transfer, jump into Stage 3 (Teach-Back) and test whether you can spot the exact same flaw in ${misconception.teachBack.apprenticeName}'s reasoning.`;
+    }
+    return `Great question — your solution already survived every counterexample for "${misconception.shortLabel}". Use Stage 3 (Teach-Back) to explain the core invariant to ${misconception.teachBack.apprenticeName} and upgrade from Fragile to Verified Mastery.`;
+  }
+
+  // 2. 广覆盖识别直接要答案/要代码/要修复的套话，拒绝剧透并随轮次变化引回反例
   if (
-    /give me.*(code|answer|solution|fix)|just (fix|tell|give)|write it for me|what is the answer|spoiler|solution please/i.test(
+    /give me.*(code|answer|solution|fix)|tell me.*(answer|solution|fix|code)|show me.*(code|answer|solution|fix)|just (fix|tell|give|solve)|write (it|the code) for me|what('s| is) the (right |exact |correct )?(answer|solution|fix)|solve (it|this)|spoiler|solution please/i.test(
       trimmed
     )
   ) {
-    return `I won't hand over the final solution — that fuels the Right-Answer Illusion. Instead, look closely at the verified counterexample (${conflictPrompt ?? misconception.name}): ${misconception.socraticLadder.level2Confront}`;
+    if (turnIndex === 0) {
+      return `I won't hand over the final solution — that fuels the Right-Answer Illusion. Instead, examine the verified counterexample (${conflictPrompt ?? misconception.name}): ${misconception.socraticLadder.level2Confront}`;
+    }
+    return `Still keeping the spoiler locked! Look one level closer at the failing trace: ${misconception.socraticLadder.level3Scaffold}`;
   }
 
-  // 2. 若学生已经提及核心原理解题关键词，肯定并推进到动手修改与 Stage 3 验证
+  // 3. 若学生已经提及核心原理解题关键词，肯定并推进到动手修改与 Stage 3 验证
   const matchedKeywords = misconception.teachBack.keyPrincipleKeywords.filter((kw) =>
     lower.includes(kw.toLowerCase())
   );
   if (matchedKeywords.length > 0) {
-    return `You're zeroing in on the right concept (${matchedKeywords.slice(0, 2).join(", ")})! Test that idea directly against the counterexample above, update your model, and once all adversarial checks pass, prove transfer in Stage 3 (Teach-Back).`;
+    return `You're zeroing in on the right concept (${matchedKeywords.slice(0, 2).join(", ")})! Apply that insight to your model, re-run the sandbox to confirm zero counterexamples, and then complete Stage 3 (Teach-Back) to verify transfer.`;
   }
 
-  // 3. 一般追问（如 why / step / invariant）：按当前脚手架深度递进引导
-  const nextLevel = Math.min(3, scaffoldLevel + 1) as 1 | 2 | 3;
-  return `${pickScaffoldText(misconception, nextLevel)} (Focus on the exact divergence step in the trace panel above.)`;
+  // 4. 一般追问：按追问轮次逐级推进，防止重复输出完全相同的文本
+  const effectiveLevel = Math.min(3, Math.max(scaffoldLevel, 1) + turnIndex) as 1 | 2 | 3;
+  if (turnIndex >= 2) {
+    return `Next concrete step (L3 focus): ${misconception.socraticLadder.level3Scaffold} Compare your model's state at the marked Divergence step in the trace panel, edit one assumption, and re-run Diagnose.`;
+  }
+  return `${pickScaffoldText(misconception, effectiveLevel)} (Check the marked Divergence step in the counterexample trace above.)`;
 }
 
 /**
@@ -184,16 +201,18 @@ export async function runDiagnosticPipeline(
     let safeFallback: string;
     if (!astReport.parseOk) {
       safeFallback = `Your code currently has a syntax error (${astReport.parseError}). Fix the syntax first so our sandbox can probe your underlying mental model.`;
-    } else if (allVerifiedPass) {
-      safeFallback =
-        "Your implementation survived every adversarial counterexample! Passing tests marks Fragile Mastery — step into Stage 3 (Teach-Back) and catch an AI apprentice making the same subtle mistake to earn Verified Mastery.";
     } else if (req.studentFollowUp?.trim()) {
       safeFallback = buildDeterministicFollowUpReply(
         req.studentFollowUp,
         activeMisconception,
         verification.verified?.cognitiveConflictPrompt,
-        scaffoldLevel
+        scaffoldLevel,
+        req.followUpTurnIndex ?? 0,
+        allVerifiedPass
       );
+    } else if (allVerifiedPass) {
+      safeFallback =
+        "Your implementation survived every adversarial counterexample! Passing tests marks Fragile Mastery — step into Stage 3 (Teach-Back) and catch an AI apprentice making the same subtle mistake to earn Verified Mastery.";
     } else {
       safeFallback = pickScaffoldText(activeMisconception, scaffoldLevel);
     }
@@ -348,15 +367,17 @@ export async function runDiagnosticPipeline(
     scenario.misconceptions.find((m) => m.id === (failingIds[0] ?? graph.topMisconceptionId)) ??
     scenario.misconceptions[0];
 
-  const safeFallback = check.passed
-    ? "Your quantitative reasoning matches the deterministic model! Now prove durable transfer in Stage 3 (Teach-Back) by refuting an AI apprentice's flawed argument."
-    : req.studentFollowUp?.trim()
-      ? buildDeterministicFollowUpReply(
-          req.studentFollowUp,
-          activeMisconception,
-          check.verifiedCounterexample?.cognitiveConflictPrompt,
-          scaffoldLevel
-        )
+  const safeFallback = req.studentFollowUp?.trim()
+    ? buildDeterministicFollowUpReply(
+        req.studentFollowUp,
+        activeMisconception,
+        check.verifiedCounterexample?.cognitiveConflictPrompt,
+        scaffoldLevel,
+        req.followUpTurnIndex ?? 0,
+        check.passed
+      )
+    : check.passed
+      ? "Your quantitative reasoning matches the deterministic model! Now prove durable transfer in Stage 3 (Teach-Back) by refuting an AI apprentice's flawed argument."
       : pickScaffoldText(activeMisconception, scaffoldLevel);
 
   let draft = safeFallback;
